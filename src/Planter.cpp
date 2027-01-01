@@ -17,6 +17,7 @@ namespace
 	std::mutex        requestLock;
 	Request           lastRequest;
 	Planter::OpenMenu openMenu = nullptr;
+	Planter::Prepare  prepare = nullptr;
 
 	// A soil whose grown plant is going: its script is asked before it changes its state, and the prompt must not wait.
 	std::atomic<RE::FormID> clearedSoil = 0;
@@ -75,11 +76,16 @@ namespace
 
 		[[nodiscard]] bool IsPlanted(const RE::TESObjectREFR& a_ref) const { return (IsGrown() && clearedSoil != a_ref.GetFormID()) || GrowingItem(); }
 
+		[[nodiscard]] const RE::BGSListForm* AcceptedPlants() const
+		{
+			const auto* const property = script->GetProperty(names->acceptedList);
+			return property ? property->Unpack<RE::BGSListForm*>() : nullptr;
+		}
+
 		// The item waits with the holder until the plant has grown.
 		[[nodiscard]] RE::TESBoundObject* GrowingItem() const
 		{
-			const auto* const property = script->GetProperty(names->acceptedList);
-			const auto* const accepted = property ? property->Unpack<RE::BGSListForm*>() : nullptr;
+			const auto* const accepted = AcceptedPlants();
 			if (!accepted) {
 				return nullptr;
 			}
@@ -120,6 +126,32 @@ namespace
 			soil->script, "PlayAnimation", RE::MakeFunctionArguments(RE::BSFixedString(kEmptySoilAnimation)), noResult);
 		SKSE::log::info("dug up growing {}", item->GetName());
 		UpdatePrompt();
+	}
+
+	std::vector<Planter::Plant> FindCarried(const RE::BGSListForm& a_accepted)
+	{
+		std::vector<Planter::Plant> plants;
+		const auto                  carried = RE::PlayerCharacter::GetSingleton()->GetInventoryCounts();
+		a_accepted.ForEachForm([&](RE::TESForm* a_form) {
+			auto* const item = a_form->As<RE::TESBoundObject>();
+			const auto  found = item ? carried.find(item) : carried.end();
+			const bool  listed = std::ranges::contains(plants, item, &Planter::Plant::item);
+			if (found != carried.end() && found->second > 0 && !listed) {
+				plants.push_back({ item, found->second });
+			}
+			return RE::BSContainer::ForEachResult::kContinue;
+		});
+		return plants;
+	}
+
+	// The prompt is asked for again and again, the plants are prepared once per look.
+	void PrepareFor(const Soil& a_soil, RE::FormID a_soilId)
+	{
+		static RE::FormID lastSoil = 0;
+		const auto* const accepted = a_soil.AcceptedPlants();
+		if (std::exchange(lastSoil, a_soilId) != a_soilId && accepted) {
+			SKSE::GetTaskInterface()->AddTask([accepted] { prepare(FindCarried(*accepted)); });
+		}
 	}
 
 	template <class T>
@@ -190,7 +222,11 @@ namespace
 			const auto soilRef = a_activator && a_activator->GetBaseObject() == a_this ? a_activator : target.get();
 			const auto soil = soilRef && soilRef->GetBaseObject() == a_this ? Soil::From(*soilRef) : std::nullopt;
 			if (soil) {
-				const auto action = Text::Get(soil->IsPlanted(*soilRef) ? "$GardenerUI_DigUp"sv : "$GardenerUI_Plant"sv);
+				const bool planted = soil->IsPlanted(*soilRef);
+				const auto action = Text::Get(planted ? "$GardenerUI_DigUp"sv : "$GardenerUI_Plant"sv);
+				if (!planted) {
+					PrepareFor(*soil, soilRef->GetFormID());
+				}
 				// The first line is the action, the second the name.
 				const std::string_view text = a_text.c_str();
 				const auto             name = text.find('\n');
@@ -211,8 +247,10 @@ void Planter::TakeOverWindows(OpenMenu a_openMenu)
 	}
 }
 
-void Planter::ChangePrompt()
+void Planter::ChangePrompt(Prepare a_prepare)
 {
+	prepare = a_prepare;
+
 	constexpr std::size_t           kGetActivateText = 0x4C;
 	REL::Relocation<std::uintptr_t> activators{ RE::VTABLE_TESObjectACTI[0] };
 	ActivatorPrompt::original = activators.write_vfunc(kGetActivateText, ActivatorPrompt::GetActivateText);
@@ -220,23 +258,8 @@ void Planter::ChangePrompt()
 
 std::vector<Planter::Plant> Planter::GetPlants()
 {
-	const auto         request = GetRequest();
-	std::vector<Plant> plants;
-	if (!request.accepted) {
-		return plants;
-	}
-
-	const auto carried = RE::PlayerCharacter::GetSingleton()->GetInventoryCounts();
-	request.accepted->ForEachForm([&](RE::TESForm* a_form) {
-		auto* const item = a_form->As<RE::TESBoundObject>();
-		const auto  found = item ? carried.find(item) : carried.end();
-		const bool  listed = std::ranges::contains(plants, item, &Plant::item);
-		if (found != carried.end() && found->second > 0 && !listed) {
-			plants.push_back({ item, found->second });
-		}
-		return RE::BSContainer::ForEachResult::kContinue;
-	});
-	return plants;
+	const auto* const accepted = GetRequest().accepted;
+	return accepted ? FindCarried(*accepted) : std::vector<Plant>{};
 }
 
 void Planter::PlantItem(RE::FormID a_item)

@@ -3,85 +3,28 @@
 <head>
 <meta charset="utf-8">
 <title>Gardener UI</title>
-<style>
-  * { box-sizing: border-box; user-select: none; }
-  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #e8e4da; font: 20px sans-serif; }
-  main { width: 860px; padding: 28px; background: rgba(0, 0, 0, 0.8); border: 2px solid #8f8a7c; }
-  h1 { margin: 0 0 20px; font-size: 30px; font-weight: normal; text-align: center; }
-  #plants { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; max-height: 620px; overflow-y: auto; }
-  button { position: relative; height: 196px; padding: 10px; color: inherit; background: none; border: 1px solid #5d594f; font: inherit; }
-  button:hover { border-color: #e8e4da; background: rgba(255, 255, 255, 0.06); }
-  img { display: block; width: 136px; height: 136px; margin: 0 auto 6px; }
-  .count { position: absolute; top: 8px; right: 12px; }
-  #empty { text-align: center; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <h1 data-text="$GardenerUI_Title"></h1>
-  <div id="plants"></div>
-  <p id="empty" data-text="$GardenerUI_NothingToPlant" hidden></p>
+<main class="panel closed" id="menu">
+  <h1 class="title" data-text="$GardenerUI_Title"></h1>
+  <label class="search" id="search">
+    <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+    <input id="query" spellcheck="false">
+    <span class="key" data-text="$GardenerUI_KeySpace"></span>
+  </label>
+  <div class="content">
+    <nav class="categories" id="categories"></nav>
+    <section class="plants" id="plants"></section>
+    <p class="empty" id="empty" hidden></p>
+    <div class="rail" id="rail"><span class="knob" id="knob"></span></div>
+  </div>
+  <footer class="hints">
+    <div class="hint"><span class="key">E</span><span data-text="$GardenerUI_Plant"></span></div>
+    <div class="hint"><span class="key">Tab</span><span data-text="$GardenerUI_Close"></span></div>
+  </footer>
 </main>
-<script>
-  const ESC = 27; // Prisma UI names few keys in event.key, keyCode is right for all.
-  const TAB = 9;
-
-  const plantList = document.getElementById('plants');
-  const emptyNote = document.getElementById('empty');
-  const pictures = new Map(); // plant id -> data URL, '' for a plant that could not be drawn
-  let wanted = [];
-
-  const wantNextPicture = () => {
-    const id = wanted.shift();
-    if (id !== undefined) window.wantPicture(String(id));
-  };
-
-  const imageOf = (id) => plantList.querySelector(`[data-id="${id}"] img`);
-
-  const createTile = ({ id, name, count }) => {
-    const tile = document.createElement('button');
-    const image = new Image();
-    const amount = document.createElement('span');
-    amount.className = 'count';
-    amount.textContent = count;
-    if (pictures.get(id)) image.src = pictures.get(id);
-    tile.dataset.id = id;
-    tile.append(image, amount, name);
-    tile.addEventListener('click', () => window.choosePlant(String(id)));
-    return tile;
-  };
-
-  window.setTexts = (json) => {
-    const texts = JSON.parse(json);
-    for (const element of document.querySelectorAll('[data-text]')) {
-      element.textContent = texts[element.dataset.text] ?? element.dataset.text;
-    }
-  };
-
-  window.showPlants = (json) => {
-    const plants = JSON.parse(json);
-    plantList.replaceChildren(...plants.map(createTile));
-    plantList.scrollTop = 0;
-    emptyNote.hidden = plants.length > 0;
-    wanted = plants.map(({ id }) => id).filter((id) => !pictures.has(id));
-    wantNextPicture();
-  };
-
-  window.showPicture = (argument) => {
-    const split = argument.indexOf('|');
-    const id = Number(argument.slice(0, split));
-    const url = argument.slice(split + 1);
-    pictures.set(id, url);
-    const image = imageOf(id);
-    if (image && url) image.src = url;
-    requestAnimationFrame(wantNextPicture);
-  };
-
-  window.addEventListener('keydown', (event) => {
-    if (event.keyCode !== ESC && event.keyCode !== TAB) return;
-    event.preventDefault();
-    window.closeMenu('');
-  });
-</script>
+<script src="art.js"></script>
+<script src="menu.js"></script>
 </body>
 </html>

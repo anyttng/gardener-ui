@@ -1,4 +1,18 @@
 $GardenerUI_Title	What to plant?
+$GardenerUI_Search	Search all plants
+$GardenerUI_SearchIn	Search in {}
 $GardenerUI_NothingToPlant	You carry nothing that grows here.
-$GardenerUI_DigUp	Dig up
+$GardenerUI_NothingFound	No plant has this name.
 $GardenerUI_Plant	Plant
+$GardenerUI_DigUp	Dig up
+$GardenerUI_Close	Close
+$GardenerUI_KeySpace	Space
+$GardenerUI_All	All
+$GardenerUI_Vegetables	Vegetables
+$GardenerUI_Grains	Grains
+$GardenerUI_Flowers	Flowers
+$GardenerUI_Herbs	Herbs
+$GardenerUI_Mushrooms	Mushrooms
+$GardenerUI_Berries	Berries
+$GardenerUI_Trees	Trees
+$GardenerUI_Other	Other

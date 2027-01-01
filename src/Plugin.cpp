@@ -13,7 +13,7 @@ namespace
 			Text::Load();
 			menuWorks = Menu::Init();
 			if (menuWorks) {
-				Planter::ChangePrompt();
+				Planter::ChangePrompt(Menu::Prepare);
 			}
 			break;
 		case SKSE::MessagingInterface::kNewGame:

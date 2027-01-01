@@ -1,7 +1,6 @@
 #include "Menu.h"
 
 #include "ItemPicture.h"
-#include "Planter.h"
 #include "Text.h"
 
 #include "PrismaUI_API.h"
@@ -10,6 +9,9 @@ namespace
 {
 	PRISMA_UI_API::IVPrismaUI2* prisma = nullptr;
 	PrismaView                  view = 0;
+
+	// Any mod may add a file that names categories and places plants in them.
+	constexpr auto kCategoryFolder = "Data/SKSE/Plugins/GardenerUI"sv;
 	std::atomic_bool            ready = false;
 
 	void Close()
@@ -32,11 +34,43 @@ namespace
 		return out + '"';
 	}
 
+	// Names a plant the same way in every load order: "Skyrim.esm|77E1C".
+	std::string KeyOf(const RE::TESForm& a_form)
+	{
+		const auto* const file = a_form.GetFile(0);
+		return std::format("{}|{:X}", file ? file->GetFilename() : ""sv, a_form.GetLocalFormID());
+	}
+
 	std::string PlantsAsJson()
 	{
 		std::string out = "[";
 		for (const auto& [item, count] : Planter::GetPlants()) {
-			out += std::format(R"({}{{"id":{},"name":{},"count":{}}})", out.size() > 1 ? "," : "", item->GetFormID(), Quoted(item->GetName()), count);
+			const auto* const model = skyrim_cast<const RE::TESModel*>(item);
+			out += std::format(R"({}{{"id":{},"name":{},"count":{},"key":{},"model":{}}})", out.size() > 1 ? "," : "",
+				item->GetFormID(), Quoted(item->GetName()), count, Quoted(KeyOf(*item)), Quoted(model ? model->GetModel() : ""));
+		}
+		return out + ']';
+	}
+
+	std::string CategoryFilesAsJson()
+	{
+		std::vector<std::filesystem::path> files;
+		std::error_code                    error;
+		for (const auto& entry : std::filesystem::directory_iterator(kCategoryFolder, error)) {
+			if (entry.path().extension() == ".json") {
+				files.push_back(entry.path());
+			}
+		}
+		if (files.empty()) {
+			SKSE::log::error("no category files in {}", kCategoryFolder);
+		}
+		std::ranges::sort(files);
+
+		std::string out = "[";
+		for (const auto& path : files) {
+			std::ifstream     file(path, std::ios::binary);
+			const std::string content(std::istreambuf_iterator<char>(file), {});
+			out += std::format(R"({}{{"name":{},"content":{}}})", out.size() > 1 ? "," : "", Quoted(path.filename().string()), Quoted(content));
 		}
 		return out + ']';
 	}
@@ -53,6 +87,7 @@ namespace
 	void OnPageReady(PrismaView a_view)
 	{
 		prisma->InteropCall(a_view, "setTexts", TextsAsJson().c_str());
+		prisma->InteropCall(a_view, "setCategories", CategoryFilesAsJson().c_str());
 		ready = true;
 	}
 
@@ -61,6 +96,13 @@ namespace
 		RE::FormID id = 0;
 		std::from_chars(a_text, a_text + std::strlen(a_text), id);
 		return id;
+	}
+
+	// The page has its plants in place; shown earlier, it would be empty for a moment.
+	void OnMenuReady(const char*)
+	{
+		prisma->Show(view);
+		prisma->Focus(view, true);
 	}
 
 	void OnPlantChosen(const char* a_id)
@@ -94,9 +136,22 @@ bool Menu::Init()
 		SKSE::log::info("page: {}", a_message);
 	});
 	prisma->RegisterJSListener(view, "closeMenu", [](const char*) { Close(); });
+	prisma->RegisterJSListener(view, "menuReady", OnMenuReady);
 	prisma->RegisterJSListener(view, "choosePlant", OnPlantChosen);
 	prisma->RegisterJSListener(view, "wantPicture", OnPictureWanted);
 	return true;
+}
+
+void Menu::Prepare(const std::vector<Planter::Plant>& a_plants)
+{
+	if (!ready) {
+		return;
+	}
+	std::string ids = "[";
+	for (const auto& plant : a_plants) {
+		ids += std::format("{}{}", ids.size() > 1 ? "," : "", plant.item->GetFormID());
+	}
+	prisma->InteropCall(view, "preparePictures", (ids + ']').c_str());
 }
 
 void Menu::Open()
@@ -105,7 +160,5 @@ void Menu::Open()
 		SKSE::log::error("the menu page is not loaded yet");
 		return;
 	}
-	prisma->InteropCall(view, "showPlants", PlantsAsJson().c_str());
-	prisma->Show(view);
-	prisma->Focus(view, true);
+	prisma->InteropCall(view, "openMenu", PlantsAsJson().c_str());
 }

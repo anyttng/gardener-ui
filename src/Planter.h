@@ -11,13 +11,15 @@ namespace Planter
 	};
 
 	using OpenMenu = void (*)();
+	using Prepare = void (*)(const std::vector<Plant>& a_plants);
 
 	// An empty planter opens a_openMenu, a planted one is dug up at once, and neither shows a message box.
 	// Every other call stays the game's. Call it after each load.
 	void TakeOverWindows(OpenMenu a_openMenu);
 
 	// Makes the prompt of a planter say what activating it does. Call once.
-	void ChangePrompt();
+	// a_prepare gets the plants for an empty planter as soon as the player looks at it.
+	void ChangePrompt(Prepare a_prepare);
 
 	// What the last activated planter accepts and the player carries.
 	std::vector<Plant> GetPlants();
