@@ -1,12 +1,14 @@
 // The plugin calls the functions on `window` at the end of this file.
-// The page answers with choosePlant, closeMenu, menuReady and wantPicture, which the plugin provides.
+// The page answers with choosePlant, closeMenu, menuReady, sortByCount, toggleFavorite and wantPicture, which the plugin provides.
 
 // Prisma UI names few keys in event.key, keyCode is right for all and does not depend on the keyboard layout.
-const KEY = { TAB: 9, ENTER: 13, ESC: 27, SPACE: 32, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, E: 69 };
+const KEY = { TAB: 9, ENTER: 13, ESC: 27, SPACE: 32, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, E: 69, F: 70, R: 82, S: 83 };
 
 const COLUMNS = 4;
 const ALL = 'all';
 const OTHER = 'other';
+const FAVORITES = 'favorites';
+const RECENT = 'recent';
 const FADE_MS = 120;
 const HELD_KEY_MS = 600; // longer than the pause before a held key repeats
 const PICTURE_PAUSE_MS = 10;
@@ -20,11 +22,15 @@ const plantList = byId('plants');
 const emptyNote = byId('empty');
 const rail = byId('rail');
 const knob = byId('knob');
+const lastHint = byId('last-hint');
 
 let texts = {};
 let categories = []; // { id, name, icon, words }
 const categoryOfPlant = new Map(); // 'File.esm|FormId' -> category id
 let plants = []; // { id, name, count, key, model, category }
+let favorites = new Set(); // plant ids
+let recent = []; // plant ids, newest first
+let isSortedByCount = false;
 let shown = []; // the plants of the chosen category that the search leaves
 let chosenCategory = ALL;
 let selected = 0;
@@ -60,12 +66,23 @@ const categorize = ({ key, name, model }) => {
   return matching?.id ?? OTHER;
 };
 
-const visibleCategories = () => {
-  const used = categories.filter(({ id }) => plants.some((plant) => plant.category === id));
-  return [{ id: ALL, name: '$GardenerUI_All', icon: ALL }, ...used];
+// The player's own lists stand above the divider.
+const OWN_CATEGORIES = [
+  { id: ALL, name: '$GardenerUI_All', icon: ALL },
+  { id: FAVORITES, name: '$GardenerUI_Favorites', icon: 'star' },
+  { id: RECENT, name: '$GardenerUI_Recent', icon: 'clock' },
+];
+
+const plantsIn = (categoryId) => {
+  if (categoryId === ALL) return plants;
+  if (categoryId === FAVORITES) return plants.filter(({ id }) => favorites.has(id));
+  if (categoryId === RECENT) return recent.map((id) => plants.find((plant) => plant.id === id)).filter(Boolean);
+  return plants.filter(({ category }) => category === categoryId);
 };
 
-const countOf = (categoryId) => (categoryId === ALL ? plants : plants.filter(({ category }) => category === categoryId)).length;
+const countOf = (categoryId) => plantsIn(categoryId).length;
+const isVisible = ({ id }) => id === ALL || countOf(id) > 0;
+const visibleCategories = () => [...OWN_CATEGORIES, ...categories].filter(isVisible);
 
 const renderCategories = () => {
   const rows = visibleCategories().map(({ id, name, icon }) => {
@@ -83,7 +100,7 @@ const renderCategories = () => {
   });
   const divider = document.createElement('div');
   divider.className = 'divider';
-  rows.splice(1, 0, divider);
+  rows.splice(OWN_CATEGORIES.filter(isVisible).length, 0, divider);
   categoryList.replaceChildren(...rows);
 };
 
@@ -107,7 +124,12 @@ const moveCategory = (step) => {
 
 const findShown = () => {
   const wanted = query.value.trim().toLowerCase();
-  return plants.filter(({ name, category }) => (chosenCategory === ALL || category === chosenCategory) && name.toLowerCase().includes(wanted));
+  return plantsIn(chosenCategory).filter(({ name }) => name.toLowerCase().includes(wanted));
+};
+
+const sortPlants = () => {
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  plants.sort((a, b) => (isSortedByCount && b.count - a.count) || byName(a, b));
 };
 
 const createTile = ({ id, name, count }, index) => {
@@ -120,10 +142,15 @@ const createTile = ({ id, name, count }, index) => {
   amount.textContent = count;
   label.className = 'name';
   label.textContent = name;
-  tile.className = 'plant';
+  tile.className = favorites.has(id) ? 'plant favorite' : 'plant';
   tile.dataset.id = id;
   tile.innerHTML = drawOnCorners('tip', 24, TIP);
   tile.prepend(image, amount, label);
+  tile.insertAdjacentHTML('beforeend', `<svg class="star" viewBox="0 0 24 24">${ICONS.star}</svg>`);
+  tile.lastChild.addEventListener('click', (event) => {
+    event.stopPropagation();
+    switchFavorite(id);
+  });
   tile.addEventListener('mousemove', () => select(index, false));
   tile.addEventListener('click', () => plant(id));
   return tile;
@@ -162,14 +189,45 @@ const renderPlants = () => {
 };
 
 const nameSearch = () => {
-  const category = categories.find(({ id }) => id === chosenCategory);
-  query.placeholder = category ? textOf('$GardenerUI_SearchIn').replace('{}', textOf(category.name)) : textOf('$GardenerUI_Search');
+  const category = visibleCategories().find(({ id }) => id === chosenCategory);
+  query.placeholder = category && chosenCategory !== ALL ? textOf('$GardenerUI_SearchIn').replace('{}', textOf(category.name)) : textOf('$GardenerUI_Search');
+};
+
+const findLast = () => plants.find(({ id }) => id === recent[0]);
+
+const renderHints = () => {
+  const last = findLast();
+  lastHint.classList.toggle('off', !last);
+  byId('last-name').textContent = last?.name ?? '';
+  byId('sort-name').textContent = textOf(isSortedByCount ? '$GardenerUI_ByCount' : '$GardenerUI_ByName');
 };
 
 const render = () => {
   nameSearch();
+  renderHints();
   renderCategories();
   renderPlants();
+};
+
+const switchFavorite = (id) => {
+  if (!favorites.delete(id)) favorites.add(id);
+  window.toggleFavorite(String(id));
+  if (!countOf(chosenCategory)) chosenCategory = ALL;
+  const index = chosenCategory === FAVORITES ? selected : shown.findIndex((plant) => plant.id === id);
+  const scroll = plantList.scrollTop;
+  selected = index;
+  render();
+  plantList.scrollTop = scroll;
+};
+
+const toggleSelectedFavorite = () => shown.length && switchFavorite(shown[selected].id);
+
+const toggleSorting = () => {
+  isSortedByCount = !isSortedByCount;
+  window.sortByCount(String(isSortedByCount));
+  sortPlants();
+  selected = 0;
+  render();
 };
 
 // Opening and closing. The closed page is transparent, so that an old picture of it is never seen on the next opening.
@@ -186,6 +244,10 @@ const plant = (id) => close(() => window.choosePlant(String(id)));
 const plantSelected = () => {
   if (isInCategories) enterCategories(false);
   else if (shown.length) plant(shown[selected].id);
+};
+const plantLast = () => {
+  const last = findLast();
+  if (last) plant(last.id);
 };
 const leave = () => close(() => window.closeMenu(''));
 
@@ -212,23 +274,22 @@ const move = (code) => {
   }
 };
 
-// The key that opens the menu also plants. It acts when it is let go after a press that began in the menu,
-// so that neither the press that opened it plants, nor the press that plants reaches the game.
-const plantKey = { isHeld: false, isPressed: false, lastDown: 0 };
+// Keys that plant act when they are let go after a press that began in the menu: the press that opened the menu
+// must not plant, and the press that plants must not reach the game.
+const ON_RELEASE = { [KEY.E]: plantSelected, [KEY.ENTER]: plantSelected, [KEY.R]: plantLast };
+const heldKeys = new Map(); // keyCode -> { isPressed, lastDown }
 
-const pressPlantKey = () => {
+const pressKey = (keyCode) => {
   const now = performance.now();
-  const isFresh = !plantKey.isHeld || now - plantKey.lastDown > HELD_KEY_MS;
-  plantKey.lastDown = now;
-  plantKey.isHeld = true;
-  if (isFresh) plantKey.isPressed = true;
+  const held = heldKeys.get(keyCode);
+  const isFresh = !held || now - held.lastDown > HELD_KEY_MS;
+  heldKeys.set(keyCode, { isPressed: isFresh || held.isPressed, lastDown: now });
 };
 
-const releasePlantKey = () => {
-  const { isPressed } = plantKey;
-  plantKey.isHeld = false;
-  plantKey.isPressed = false;
-  if (isPressed) plantSelected();
+const releaseKey = (keyCode) => {
+  const isPressed = heldKeys.get(keyCode)?.isPressed;
+  heldKeys.delete(keyCode);
+  if (isPressed && !isTyping()) ON_RELEASE[keyCode]();
 };
 
 const isTyping = () => document.activeElement === query;
@@ -248,7 +309,9 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (keyCode === KEY.ESC) leave();
-  else if (keyCode === KEY.E || keyCode === KEY.ENTER) pressPlantKey();
+  else if (keyCode in ON_RELEASE) pressKey(keyCode);
+  else if (keyCode === KEY.F && !event.repeat) toggleSelectedFavorite();
+  else if (keyCode === KEY.S && !event.repeat) toggleSorting();
   else if (keyCode === KEY.SPACE) {
     event.preventDefault();
     query.focus();
@@ -256,9 +319,14 @@ window.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('keyup', ({ keyCode }) => {
-  if (!isOpen || (keyCode !== KEY.E && keyCode !== KEY.ENTER)) return;
-  if (isTyping()) plantKey.isPressed = false;
-  releasePlantKey();
+  if (isOpen && keyCode in ON_RELEASE) releaseKey(keyCode);
+});
+
+// A clicked button would keep the focus and answer to Space and Enter by itself.
+menu.addEventListener('mousedown', (event) => {
+  if (search.contains(event.target)) return;
+  event.preventDefault();
+  query.blur();
 });
 
 query.addEventListener('input', () => {
@@ -268,6 +336,11 @@ query.addEventListener('input', () => {
 query.addEventListener('focus', () => search.classList.add('active'));
 query.addEventListener('blur', () => search.classList.remove('active'));
 plantList.addEventListener('scroll', moveKnob);
+byId('plant-hint').addEventListener('click', plantSelected);
+lastHint.addEventListener('click', plantLast);
+byId('favorite-hint').addEventListener('click', toggleSelectedFavorite);
+byId('sort-hint').addEventListener('click', toggleSorting);
+byId('close-hint').addEventListener('click', leave);
 
 // Called by the plugin
 
@@ -310,12 +383,17 @@ window.showPicture = (argument) => {
 };
 
 window.openMenu = (json) => {
-  plants = JSON.parse(json).map((plant) => ({ ...plant, category: categorize(plant) }));
-  plants.sort((a, b) => a.name.localeCompare(b.name));
+  const menuState = JSON.parse(json);
+  favorites = new Set(menuState.favorites);
+  recent = menuState.recent;
+  isSortedByCount = menuState.sortByCount;
+  plants = menuState.plants.map((plant) => ({ ...plant, category: categorize(plant) }));
+  sortPlants();
   query.value = '';
   selected = 0;
   if (!countOf(chosenCategory)) chosenCategory = ALL;
-  Object.assign(plantKey, { isHeld: true, isPressed: false, lastDown: performance.now() });
+  heldKeys.clear();
+  heldKeys.set(KEY.E, { isPressed: false, lastDown: performance.now() });
   render();
   wantPictures(shown.concat(plants.filter((plant) => !shown.includes(plant))).map(({ id }) => id));
   isOpen = true;

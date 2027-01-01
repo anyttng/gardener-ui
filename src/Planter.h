@@ -26,4 +26,7 @@ namespace Planter
 
 	// Hands one item to the planter, whose own script plants it.
 	void PlantItem(RE::FormID a_item);
+
+	// Plants what was planted last. Returns false when nothing was, or the player carries none of it.
+	bool PlantLast();
 }

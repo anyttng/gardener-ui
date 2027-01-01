@@ -4,10 +4,18 @@ $GardenerUI_SearchIn	Search in {}
 $GardenerUI_NothingToPlant	You carry nothing that grows here.
 $GardenerUI_NothingFound	No plant has this name.
 $GardenerUI_Plant	Plant
+$GardenerUI_PlantLast	Plant last
+$GardenerUI_QuickPlant	{keys} Plant {plant}
+$GardenerUI_Favorite	Favorite
+$GardenerUI_Sort	Sort by
+$GardenerUI_ByName	Name
+$GardenerUI_ByCount	Count
 $GardenerUI_DigUp	Dig up
 $GardenerUI_Close	Close
 $GardenerUI_KeySpace	Space
 $GardenerUI_All	All
+$GardenerUI_Favorites	Favorites
+$GardenerUI_Recent	Recent
 $GardenerUI_Vegetables	Vegetables
 $GardenerUI_Grains	Grains
 $GardenerUI_Flowers	Flowers

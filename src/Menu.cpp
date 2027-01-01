@@ -1,5 +1,6 @@
 #include "Menu.h"
 
+#include "Choices.h"
 #include "ItemPicture.h"
 #include "Text.h"
 
@@ -50,6 +51,22 @@ namespace
 				item->GetFormID(), Quoted(item->GetName()), count, Quoted(KeyOf(*item)), Quoted(model ? model->GetModel() : ""));
 		}
 		return out + ']';
+	}
+
+	std::string IdsAsJson(const std::vector<RE::FormID>& a_ids)
+	{
+		std::string out = "[";
+		for (const auto id : a_ids) {
+			out += std::format("{}{}", out.size() > 1 ? "," : "", id);
+		}
+		return out + ']';
+	}
+
+	std::string MenuAsJson()
+	{
+		const auto choices = Choices::GetState();
+		return std::format(R"({{"plants":{},"favorites":{},"recent":{},"sortByCount":{}}})",
+			PlantsAsJson(), IdsAsJson(choices.favorites), IdsAsJson(choices.recent), choices.sortByCount);
 	}
 
 	std::string CategoryFilesAsJson()
@@ -139,6 +156,8 @@ bool Menu::Init()
 	prisma->RegisterJSListener(view, "menuReady", OnMenuReady);
 	prisma->RegisterJSListener(view, "choosePlant", OnPlantChosen);
 	prisma->RegisterJSListener(view, "wantPicture", OnPictureWanted);
+	prisma->RegisterJSListener(view, "toggleFavorite", [](const char* a_id) { Choices::ToggleFavorite(ReadId(a_id)); });
+	prisma->RegisterJSListener(view, "sortByCount", [](const char* a_byCount) { Choices::SetSortByCount(a_byCount == "true"sv); });
 	return true;
 }
 
@@ -147,11 +166,11 @@ void Menu::Prepare(const std::vector<Planter::Plant>& a_plants)
 	if (!ready) {
 		return;
 	}
-	std::string ids = "[";
+	std::vector<RE::FormID> ids;
 	for (const auto& plant : a_plants) {
-		ids += std::format("{}{}", ids.size() > 1 ? "," : "", plant.item->GetFormID());
+		ids.push_back(plant.item->GetFormID());
 	}
-	prisma->InteropCall(view, "preparePictures", (ids + ']').c_str());
+	prisma->InteropCall(view, "preparePictures", IdsAsJson(ids).c_str());
 }
 
 void Menu::Open()
@@ -160,5 +179,5 @@ void Menu::Open()
 		SKSE::log::error("the menu page is not loaded yet");
 		return;
 	}
-	prisma->InteropCall(view, "openMenu", PlantsAsJson().c_str());
+	prisma->InteropCall(view, "openMenu", MenuAsJson().c_str());
 }

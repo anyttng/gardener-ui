@@ -20,8 +20,11 @@
     <div class="rail" id="rail"><span class="knob" id="knob"></span></div>
   </div>
   <footer class="hints">
-    <div class="hint"><span class="key">E</span><span data-text="$GardenerUI_Plant"></span></div>
-    <div class="hint"><span class="key">Tab</span><span data-text="$GardenerUI_Close"></span></div>
+    <button class="hint" id="plant-hint"><span class="key">E</span><span data-text="$GardenerUI_Plant"></span></button>
+    <button class="hint" id="last-hint"><span class="key">R</span><span data-text="$GardenerUI_PlantLast"></span><span class="note" id="last-name"></span></button>
+    <button class="hint" id="favorite-hint"><span class="key">F</span><span data-text="$GardenerUI_Favorite"></span></button>
+    <button class="hint" id="sort-hint"><span class="key">S</span><span data-text="$GardenerUI_Sort"></span><span class="note" id="sort-name"></span></button>
+    <button class="hint" id="close-hint"><span class="key">Tab</span><span data-text="$GardenerUI_Close"></span></button>
   </footer>
 </main>
 <script src="art.js"></script>

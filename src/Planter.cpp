@@ -1,5 +1,7 @@
 #include "Planter.h"
 
+#include "Choices.h"
+#include "KeyArt.h"
 #include "ScriptFunction.h"
 #include "Text.h"
 
@@ -41,6 +43,8 @@ namespace
 		Scripts{ "BYOHPlanterSoilScript", "BYOHPlanterContainerScript", "flPlanterPlantableItem", { "plantedItem", "plantedItemRef", "plantedFloraBase" } },
 		Scripts{ "ccVSVSSE004_PlanterSoilScript", "ccVSVSSE004_PlanterContainerScript", "listPlantableItems", { "myPlantedItem", "myPlantedFloraBase", nullptr } },
 	};
+
+	constexpr std::uint32_t kLeftShift = 0x2A;
 
 	constexpr auto kPlantedState = "planted"sv;
 	constexpr auto kEmptySoilAnimation = "PlayAnim01";
@@ -144,6 +148,40 @@ namespace
 		return plants;
 	}
 
+	std::optional<Planter::Plant> FindLast(const RE::BGSListForm& a_accepted)
+	{
+		const auto  recent = Choices::GetState().recent;
+		auto* const item = recent.empty() ? nullptr : RE::TESForm::LookupByID<RE::TESBoundObject>(recent.front());
+		if (!item || !a_accepted.HasForm(item)) {
+			return std::nullopt;
+		}
+		const auto carried = RE::PlayerCharacter::GetSingleton()->GetInventoryCounts([item](RE::TESBoundObject& a_object) { return &a_object == item; });
+		const auto found = carried.find(item);
+		return found != carried.end() && found->second > 0 ? std::optional(Planter::Plant{ item, found->second }) : std::nullopt;
+	}
+
+	void Replace(std::string& a_text, std::string_view a_mark, std::string_view a_value)
+	{
+		if (const auto at = a_text.find(a_mark); at != std::string::npos) {
+			a_text.replace(at, a_mark.size(), a_value);
+		}
+	}
+
+	// A line of its own for planting the last plant without the menu, empty when that is not possible.
+	std::string QuickPlantLine(const Soil& a_soil)
+	{
+		const auto* const accepted = a_soil.AcceptedPlants();
+		const auto        last = accepted ? FindLast(*accepted) : std::nullopt;
+		const auto        activate = RE::ControlMap::GetSingleton()->GetMappedKey(RE::UserEvents::GetSingleton()->activate, RE::INPUT_DEVICE::kKeyboard);
+		if (!last || activate == RE::ControlMap::kInvalid) {
+			return {};
+		}
+		std::string line(Text::Get("$GardenerUI_QuickPlant"));
+		Replace(line, "{keys}", KeyArt::Get({ kLeftShift, activate }, UpdatePrompt));
+		Replace(line, "{plant}", last->item->GetName());
+		return '\n' + line;
+	}
+
 	// The prompt is asked for again and again, the plants are prepared once per look.
 	void PrepareFor(const Soil& a_soil, RE::FormID a_soilId)
 	{
@@ -227,10 +265,10 @@ namespace
 				if (!planted) {
 					PrepareFor(*soil, soilRef->GetFormID());
 				}
-				// The first line is the action, the second the name.
+				// The game's own text is the action on the first line and the name on the second.
 				const std::string_view text = a_text.c_str();
 				const auto             name = text.find('\n');
-				a_text = std::format("{}{}", action, name == std::string_view::npos ? ""sv : text.substr(name)).c_str();
+				a_text = std::format("{}{}{}", action, planted ? std::string{} : QuickPlantLine(*soil), name == std::string_view::npos ? ""sv : text.substr(name)).c_str();
 			}
 			return true;
 		}
@@ -273,6 +311,18 @@ void Planter::PlantItem(RE::FormID a_item)
 	}
 
 	RE::PlayerCharacter::GetSingleton()->RemoveItem(plant->item, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, holder.get());
+	Choices::AddRecent(a_item);
 	UpdatePrompt();
 	SKSE::log::info("planted {} ({:08X}), {} left", plant->item->GetName(), a_item, plant->count - 1);
+}
+
+bool Planter::PlantLast()
+{
+	const auto* const accepted = GetRequest().accepted;
+	const auto        last = accepted ? FindLast(*accepted) : std::nullopt;
+	if (!last) {
+		return false;
+	}
+	PlantItem(last->item->GetFormID());
+	return true;
 }
