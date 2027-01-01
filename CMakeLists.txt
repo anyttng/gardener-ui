@@ -23,10 +23,10 @@ add_commonlibsse_plugin(
     NAME "GardenerUI"
     AUTHOR "Anyttng"
     USE_ADDRESS_LIBRARY
-    SOURCES src/Plugin.cpp src/Menu.cpp
+    SOURCES src/Plugin.cpp src/Menu.cpp src/ItemPicture.cpp src/Png.cpp
 )
 target_precompile_headers(GardenerUI PRIVATE src/PCH.h)
-target_compile_definitions(GardenerUI PRIVATE UNICODE _UNICODE)
+target_compile_definitions(GardenerUI PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 
 # `cmake --install build --prefix <mod folder>` lays the mod out as the game's Data folder.
 install(TARGETS GardenerUI RUNTIME DESTINATION SKSE/Plugins)

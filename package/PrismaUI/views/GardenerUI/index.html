@@ -10,11 +10,15 @@
   h1 { margin: 0 0 20px; font-size: 30px; font-weight: normal; }
   input, button { width: 100%; margin-bottom: 14px; padding: 12px; color: inherit; background: #1c1b18; border: 1px solid #8f8a7c; font: inherit; }
   p { margin: 8px 0; }
+  #pictures { display: flex; gap: 14px; margin-bottom: 20px; text-align: center; font-size: 16px; }
+  #pictures div { flex: 1; }
+  #pictures img { width: 100%; display: block; }
 </style>
 </head>
 <body>
 <main>
   <h1>Gardener UI test window</h1>
+  <div id="pictures"></div>
   <input id="text" placeholder="Type here">
   <button id="count">Clicked 0 times</button>
   <button id="close">Close</button>
@@ -23,6 +27,21 @@
 </main>
 <script>
   const byId = (id) => document.getElementById(id);
+
+  const pictures = new Map();
+  window.showPicture = (argument) => {
+    const split = argument.indexOf('|');
+    const name = argument.slice(0, split);
+    const image = new Image();
+    image.onload = () => console.log(`picture ${name} ${image.naturalWidth}x${image.naturalHeight}`);
+    image.onerror = () => console.log(`picture ${name} failed`);
+    image.src = argument.slice(split + 1);
+    const tile = document.createElement('div');
+    tile.append(image, name);
+    pictures.set(name, tile);
+    byId('pictures').replaceChildren(...pictures.values());
+  };
+
   let clicks = 0;
 
   byId('count').addEventListener('click', () => {

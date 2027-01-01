@@ -1,5 +1,7 @@
 #include "Menu.h"
 
+#include "ItemPicture.h"
+
 #include "PrismaUI_API.h"
 
 namespace
@@ -14,11 +16,52 @@ namespace
 	bool                        ready = false;
 	std::atomic<Clock::time_point> closedAt{};
 
+	template <class T>
+	const T* FindByName(std::string_view a_name)
+	{
+		for (const auto* form : RE::TESDataHandler::GetSingleton()->GetFormArray<T>()) {
+			if (form && form->GetFullName() == a_name) {
+				return form;
+			}
+		}
+		return nullptr;
+	}
+
+	// The page keeps every picture it got, so each one is drawn and sent once.
+	void ShowPicture(std::string_view a_name, const RE::TESModel* a_model)
+	{
+		static std::set<std::string, std::less<>> sent;
+		if (sent.contains(a_name)) {
+			return;
+		}
+		if (!a_model) {
+			SKSE::log::error("no item named {}", a_name);
+			return;
+		}
+		const auto start = Clock::now();
+		const auto picture = ItemPicture::Draw(*a_model);
+		if (picture.empty()) {
+			return;
+		}
+		sent.emplace(a_name);
+		const auto time = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+		SKSE::log::info("{} ({}): {:.1f} ms, {} KB", a_name, a_model->GetModel(), time, picture.size() / 1024);
+		prisma->InteropCall(view, "showPicture", std::format("{}|{}", a_name, picture).c_str());
+	}
+
+	void ShowTestPictures()
+	{
+		ShowPicture("Wheat"sv, FindByName<RE::IngredientItem>("Wheat"sv));
+		ShowPicture("Carrot"sv, FindByName<RE::AlchemyItem>("Carrot"sv));
+		ShowPicture("Blue Mountain Flower"sv, FindByName<RE::IngredientItem>("Blue Mountain Flower"sv));
+	}
+
 	void Open()
 	{
 		prisma->Show(view);
 		const bool focused = prisma->Focus(view, true);
 		SKSE::log::info("menu opened, focused: {}", focused);
+		SKSE::GetTaskInterface()->AddTask(ShowTestPictures);
 	}
 
 	void Close()
