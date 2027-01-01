@@ -26,6 +26,8 @@ add_commonlibsse_plugin(
     SOURCES src/Plugin.cpp src/GameFile.cpp src/Theme.cpp src/Text.cpp src/Choices.cpp src/KeyArt.cpp src/ScriptFunction.cpp src/Planter.cpp src/Menu.cpp src/ItemPicture.cpp src/Png.cpp
 )
 target_precompile_headers(GardenerUI PRIVATE src/PCH.h)
+# The logs and errors name source files; without this they would carry the folders of the machine that built them.
+target_compile_options(GardenerUI PRIVATE "/clang:-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
 target_compile_definitions(GardenerUI PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 
 # `cmake --install build --prefix <mod folder>` lays the mod out as the game's Data folder.

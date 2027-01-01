@@ -4,19 +4,25 @@ A Skyrim SE/AE mod that replaces the vanilla planting menu of Hearthfire and Cre
 
 ## Features
 
-Planned, none built yet:
+- The menu shows only what the planter accepts and you carry, with pictures, counts, categories and search.
+- One choice plants one item and closes the menu: no quantity prompt and no message boxes.
+- Favorites, recent plants and sorting, kept in the save.
+- Shift and the activation key plant the last choice without the menu.
+- A planted planter says "Dig up" and is dug up with one key press; a plant that has not grown yet comes back to you.
+- Plants added by other mods appear by themselves.
+- A theme that matches [Vel'dun UI](https://www.nexusmods.com/skyrimspecialedition/mods/176230), and translations by adding a text file.
 
-- A menu that shows only what can be planted: categories on the left, item tiles on the right, search on top.
-- One choice plants one item and closes the menu.
-- Favorites, recent plants, sorting and quick replanting of the last choice.
-- Planting several nearby planters at once.
-- Plants and categories added by other mods.
+The mod has no plugin file (ESP) and changes no scripts.
 
 ## Requirements
 
-- SKSE64
-- Address Library for SKSE Plugins
-- Prisma UI
+Tested on Skyrim 1.7.104. Each of these has to be the version for your game:
+
+- [SKSE64](https://www.nexusmods.com/skyrimspecialedition/mods/30379)
+- [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444)
+- [Media Keys Fix SKSE](https://www.nexusmods.com/skyrimspecialedition/mods/92948)
+- [Prisma UI](https://www.nexusmods.com/skyrimspecialedition/mods/148718) 1.5.1 or newer
+- [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) (x64), up to date
 
 ## Building on Linux
 
