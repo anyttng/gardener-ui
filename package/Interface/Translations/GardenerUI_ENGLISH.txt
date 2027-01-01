@@ -12,7 +12,6 @@ $GardenerUI_ByName	Name
 $GardenerUI_ByCount	Count
 $GardenerUI_DigUp	Dig up
 $GardenerUI_Close	Close
-$GardenerUI_KeySpace	Space
 $GardenerUI_All	All
 $GardenerUI_Favorites	Favorites
 $GardenerUI_Recent	Recent
