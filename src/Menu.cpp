@@ -3,6 +3,7 @@
 #include "Choices.h"
 #include "ItemPicture.h"
 #include "Text.h"
+#include "Theme.h"
 
 #include "PrismaUI_API.h"
 
@@ -103,6 +104,7 @@ namespace
 
 	void OnPageReady(PrismaView a_view)
 	{
+		prisma->InteropCall(a_view, "setTheme", Theme::Choose().c_str());
 		prisma->InteropCall(a_view, "setTexts", TextsAsJson().c_str());
 		prisma->InteropCall(a_view, "setCategories", CategoryFilesAsJson().c_str());
 		ready = true;

@@ -1,27 +1,12 @@
 #include "Text.h"
 
+#include "GameFile.h"
+
 namespace
 {
 	constexpr auto kDefaultLanguage = "ENGLISH"sv;
 
 	std::map<std::string, std::string, std::less<>> texts;
-
-	std::string ReadFile(const std::string& a_path)
-	{
-		RE::BSResourceNiBinaryStream file{ a_path };
-		std::string                  content;
-		if (!file.good()) {
-			return content;
-		}
-
-		std::array<char, 4096> block;
-		std::uint64_t          read = 0;
-		do {
-			file.stream->DoRead(block.data(), block.size(), read);
-			content.append(block.data(), read);
-		} while (read == block.size());
-		return content;
-	}
 
 	// Translation files of Skyrim are UTF-16, plain UTF-8 is easier to edit: both are read.
 	std::string ToUtf8(std::string a_content)
@@ -43,7 +28,7 @@ namespace
 	void LoadLanguage(std::string_view a_language)
 	{
 		const auto path = std::format("Interface\\Translations\\GardenerUI_{}.txt", a_language);
-		const auto content = ToUtf8(ReadFile(path));
+		const auto content = ToUtf8(GameFile::Read(path));
 
 		std::size_t lines = 0;
 		for (const auto part : std::views::split(content, '\n')) {

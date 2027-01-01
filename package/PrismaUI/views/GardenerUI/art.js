@@ -13,9 +13,21 @@ const ICONS = {
   other: '<path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.5 8-4.500M12 12v9"/>',
 };
 
-// The knot of the vanilla message box, on a grid of 74 units. The panel's own border runs along 18.
-const CORNER = '<path class="plate" d="M5 4h37v10h15L48 40 25 57V42H5z"/><path d="M15.5 34H11V10h24v12M31 16h-4v15.5M23 25.5h-5V74M39 18h35M21 35h15.5v-5M31 26.5h20.5C46 38 40 45 27 51.5V38"/>';
-const TIP = '<path d="M2 20V2h18M2 20l5-5V7h8l5-5"/>';
+// The drawings of each theme; its colors, font and lines are in style.css and themes/<name>.css.
+// A corner is drawn on a grid of 74 units, the tip of a chosen tile on one of 24.
+const THEMES = {
+  // The knot of the vanilla message box. The panel's own border runs along 18.
+  default: {
+    corner: '<path class="plate" d="M5 4h37v10h15L48 40 25 57V42H5z"/><path d="M15.5 34H11V10h24v12M31 16h-4v15.5M23 25.5h-5V74M39 18h35M21 35h15.5v-5M31 26.5h20.5C46 38 40 45 27 51.5V38"/>',
+    tip: '<path d="M2 20V2h18M2 20l5-5V7h8l5-5"/>',
+  },
+  // The stepped corners of Vel'dun UI. The panel's own border runs along the edge.
+  veldun: {
+    corner: '<path d="M1 74V34l6-6V15l8-8h13l6-6h40"/><path stroke-width="1.5" d="M14 48V37l6-6V24l4-4h7l6-6h11M30 24l6 6-6 6-6-6z"/>',
+    tip: '<path d="M5 19V12L12 5h7M5 7.5 7.5 5"/>',
+  },
+};
+
 const SIDES = ['tl', 'tr', 'bl', 'br'];
 
 const drawIcon = (name) => `<svg viewBox="0 0 24 24">${ICONS[name] ?? ICONS.other}</svg>`;

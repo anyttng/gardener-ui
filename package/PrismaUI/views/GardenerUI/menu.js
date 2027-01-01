@@ -25,6 +25,7 @@ const knob = byId('knob');
 const lastHint = byId('last-hint');
 
 let texts = {};
+let theme = THEMES.default;
 let categories = []; // { id, name, icon, words }
 const categoryOfPlant = new Map(); // normalized 'file.esm|formid' -> category id
 let plants = []; // { id, name, count, key, model, category }
@@ -156,7 +157,7 @@ const createTile = ({ id, name, count }, index) => {
   label.textContent = name;
   tile.className = favorites.has(id) ? 'plant favorite' : 'plant';
   tile.dataset.id = id;
-  tile.innerHTML = drawOnCorners('tip', 24, TIP);
+  tile.innerHTML = drawOnCorners('tip', 24, theme.tip);
   tile.prepend(image, amount, label);
   tile.insertAdjacentHTML('beforeend', `<svg class="star" viewBox="0 0 24 24">${ICONS.star}</svg>`);
   tile.lastChild.addEventListener('click', (event) => {
@@ -426,4 +427,12 @@ window.openMenu = (json) => {
   window.menuReady('');
 };
 
-menu.insertAdjacentHTML('afterbegin', drawOnCorners('corner', 74, CORNER));
+window.setTheme = (name) => {
+  if (!(name in THEMES)) console.error(`no theme is named "${name}"`);
+  theme = THEMES[name] ?? THEMES.default;
+  document.documentElement.className = `theme-${name}`;
+  for (const corner of menu.querySelectorAll('.corner')) corner.remove();
+  menu.insertAdjacentHTML('afterbegin', drawOnCorners('corner', 74, theme.corner));
+};
+
+window.setTheme('default');

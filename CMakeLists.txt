@@ -23,7 +23,7 @@ add_commonlibsse_plugin(
     NAME "GardenerUI"
     AUTHOR "Anyttng"
     USE_ADDRESS_LIBRARY
-    SOURCES src/Plugin.cpp src/Text.cpp src/Choices.cpp src/KeyArt.cpp src/ScriptFunction.cpp src/Planter.cpp src/Menu.cpp src/ItemPicture.cpp src/Png.cpp
+    SOURCES src/Plugin.cpp src/GameFile.cpp src/Theme.cpp src/Text.cpp src/Choices.cpp src/KeyArt.cpp src/ScriptFunction.cpp src/Planter.cpp src/Menu.cpp src/ItemPicture.cpp src/Png.cpp
 )
 target_precompile_headers(GardenerUI PRIVATE src/PCH.h)
 target_compile_definitions(GardenerUI PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)

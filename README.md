@@ -64,6 +64,10 @@ Categories: a plant is placed by the words of its name, then of its model's file
 - A plant is written as its plugin and its form ID without the load order part.
 - A mistake in a file is written to `GardenerUI.log`, and the rest of the files still count.
 
+## Themes
+
+`sTheme` in `SKSE/Plugins/GardenerUI.ini` chooses the look of the menu: `default`, `veldun` for [Vel'dun UI](https://www.nexusmods.com/skyrimspecialedition/mods/176230), or `auto`, which takes `veldun` when Vel'dun UI is installed.
+
 ## Translating
 
 Copy `Interface/Translations/GardenerUI_ENGLISH.txt` to `GardenerUI_<LANGUAGE>.txt`, where `<LANGUAGE>` is the value of `sLanguage` in `Skyrim.ini`, and translate the text after the tab in each line. UTF-16 and UTF-8 both work, and a line that is left out stays English. Plant names come from the game.
