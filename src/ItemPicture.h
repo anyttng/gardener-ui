@@ -2,10 +2,8 @@
 
 namespace ItemPicture
 {
-	// Sets up the graphics device for the pictures. It takes a while, so call it while the game loads.
-	void Prepare();
-
-	// Draws the item's model on a transparent background and returns it as a PNG data URL, empty on failure.
-	// Call on the main thread: it loads the model and waits for the graphics card.
-	std::string Draw(const RE::TESModel& a_model);
+	// Draws the item's model on a transparent background and hands it over as a PNG data URL, empty on failure.
+	// Call on the main thread, which loads the model; the drawing goes on beside the game, and a_onDone is called
+	// on the main thread again.
+	void Draw(const RE::TESModel& a_model, std::function<void(const std::string&)> a_onDone);
 }

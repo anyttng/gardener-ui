@@ -135,8 +135,14 @@ namespace
 	{
 		SKSE::GetTaskInterface()->AddTask([id = ReadId(a_id)] {
 			const auto* model = skyrim_cast<RE::TESModel*>(RE::TESForm::LookupByID(id));
-			const auto  picture = model ? ItemPicture::Draw(*model) : std::string{};
-			prisma->InteropCall(view, "showPicture", std::format("{}|{}", id, picture).c_str());
+			const auto  show = [id](const std::string& a_picture) {
+				prisma->InteropCall(view, "showPicture", std::format("{}|{}", id, a_picture).c_str());
+			};
+			if (model) {
+				ItemPicture::Draw(*model, show);
+			} else {
+				show({});
+			}
 		});
 	}
 }
