@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gardener UI</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #e8e4da; font: 22px sans-serif; }
+  main { width: 640px; padding: 32px; background: rgba(0, 0, 0, 0.8); border: 2px solid #8f8a7c; }
+  h1 { margin: 0 0 20px; font-size: 30px; font-weight: normal; }
+  input, button { width: 100%; margin-bottom: 14px; padding: 12px; color: inherit; background: #1c1b18; border: 1px solid #8f8a7c; font: inherit; }
+  p { margin: 8px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Gardener UI test window</h1>
+  <input id="text" placeholder="Type here">
+  <button id="count">Clicked 0 times</button>
+  <button id="close">Close</button>
+  <p>Last key: <span id="key">none</span></p>
+  <p>Last gamepad button: <span id="pad">none</span></p>
+</main>
+<script>
+  const byId = (id) => document.getElementById(id);
+  let clicks = 0;
+
+  byId('count').addEventListener('click', () => {
+    clicks += 1;
+    byId('count').textContent = `Clicked ${clicks} times`;
+    console.log(`click ${clicks}`);
+  });
+  byId('close').addEventListener('click', () => window.closeMenu(''));
+  byId('text').addEventListener('input', (event) => console.log(`text: ${event.target.value}`));
+
+  // Prisma UI fills in keyCode reliably, event.key not for every key.
+  const closeKeys = [27, 118]; // Esc, F7
+  window.addEventListener('keydown', (event) => {
+    byId('key').textContent = `${event.key} (${event.keyCode})`;
+    console.log(`key "${event.key}" code ${event.keyCode}`);
+    if (closeKeys.includes(event.keyCode)) window.closeMenu('');
+  });
+  window.prismaUi?.controls.addEventListener('gamepadbuttondown', (event) => {
+    const { w3cButtonIndex, action } = event.detail;
+    byId('pad').textContent = `${w3cButtonIndex} ${action}`;
+    console.log(`gamepad ${w3cButtonIndex} ${action}`);
+    if (action === 'cancel') window.closeMenu('');
+  });
+</script>
+</body>
+</html>

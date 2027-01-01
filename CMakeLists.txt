@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(GardenerUI VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(COMMONLIB_PREBUILT ON CACHE BOOL "Link the published CommonLibSSE-NG library instead of compiling it")
+
+include(FetchContent)
+FetchContent_Declare(
+    CommonLibSSE
+    GIT_REPOSITORY https://github.com/alandtse/CommonLibSSE-NG.git
+    GIT_TAG v22.8.1
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(CommonLibSSE)
+
+add_commonlibsse_plugin(
+    GardenerUI
+    NAME "GardenerUI"
+    AUTHOR "Anyttng"
+    USE_ADDRESS_LIBRARY
+    SOURCES src/Plugin.cpp src/Menu.cpp
+)
+target_precompile_headers(GardenerUI PRIVATE src/PCH.h)
+target_compile_definitions(GardenerUI PRIVATE UNICODE _UNICODE)
+
+# `cmake --install build --prefix <mod folder>` lays the mod out as the game's Data folder.
+install(TARGETS GardenerUI RUNTIME DESTINATION SKSE/Plugins)
+install(DIRECTORY package/ DESTINATION .)

@@ -15,7 +15,33 @@ Planned, none built yet:
 ## Requirements
 
 - SKSE64
+- Address Library for SKSE Plugins
 - Prisma UI
+
+## Building on Linux
+
+The build needs clang 22, CMake 3.25, Ninja and a toolchain folder, `../toolchain` or the path in `SKYRIM_TOOLCHAIN`, that holds:
+
+- `bin/lld-link`: the LLVM linker, or none when it is already on `PATH`
+- `vcpkg/`: a full clone of vcpkg, bootstrapped
+- `sysroot/`: the Windows SDK, downloaded by [xwin](https://github.com/Jake-Shadle/xwin) 0.10.0:
+
+```
+xwin --accept-license --manifest-version 18 splat --output sysroot --use-winsysroot-style --preserve-ms-arch-notation
+```
+
+Then:
+
+```
+cmake --preset linux
+cmake --build --preset linux
+```
+
+To put the plugin and its pages into a mod folder:
+
+```
+cmake --install build --prefix "<mod folder>"
+```
 
 ## License
 

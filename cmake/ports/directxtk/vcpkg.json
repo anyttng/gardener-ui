@@ -1,0 +1,6 @@
+{
+  "name": "directxtk",
+  "version-date": "2025-10-27",
+  "description": "DirectXTK headers alone: its library compiles shaders with fxc.exe, which Linux does not have.",
+  "license": "MIT"
+}

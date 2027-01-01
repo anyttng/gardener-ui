@@ -1,0 +1,15 @@
+{
+  "name": "gardener-ui",
+  "version": "0.1.0",
+  "builtin-baseline": "00c5775211f45cd08b37fce0484b4cb940e422ab",
+  "dependencies": [
+    "directxmath",
+    "directxtk",
+    "rapidcsv",
+    {
+      "name": "spdlog",
+      "default-features": false,
+      "features": ["wchar"]
+    }
+  ]
+}
