@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(GardenerUI VERSION 0.1.0 LANGUAGES CXX)
+project(GardenerUI VERSION 0.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,7 +23,7 @@ add_commonlibsse_plugin(
     NAME "GardenerUI"
     AUTHOR "Anyttng"
     USE_ADDRESS_LIBRARY
-    SOURCES src/Plugin.cpp src/GameFile.cpp src/Theme.cpp src/Text.cpp src/Choices.cpp src/KeyArt.cpp src/ScriptFunction.cpp src/Planter.cpp src/Menu.cpp src/ItemPicture.cpp src/Png.cpp
+    SOURCES src/Plugin.cpp src/GameFile.cpp src/Theme.cpp src/Text.cpp src/Choices.cpp src/KeyArt.cpp src/ScriptFunction.cpp src/Planter.cpp src/Menu.cpp src/ItemPicture.cpp src/DdsTexture.cpp src/Png.cpp
 )
 target_precompile_headers(GardenerUI PRIVATE src/PCH.h)
 # The logs and errors name source files; without this they would carry the folders of the machine that built them.

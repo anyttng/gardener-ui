@@ -1,4 +1,5 @@
 #include "Choices.h"
+#include "ItemPicture.h"
 #include "Menu.h"
 #include "Planter.h"
 #include "Text.h"
@@ -30,6 +31,7 @@ namespace
 			Text::Load();
 			menuWorks = Menu::Init();
 			if (menuWorks) {
+				ItemPicture::Prepare();
 				Planter::ChangePrompt(Menu::Prepare);
 			}
 			break;

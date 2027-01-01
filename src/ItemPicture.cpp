@@ -1,8 +1,11 @@
 #include "ItemPicture.h"
 
+#include "DdsTexture.h"
+#include "GameFile.h"
 #include "Png.h"
 
-#include <REX/W32/Bridge.h>
+#include <DirectXMath.h>
+#include <d3d11.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
@@ -67,12 +70,12 @@ float4 PS(Vertex input) : SV_Target
 
 	struct Mesh
 	{
-		RE::NiTransform            world;
-		RE::BSGraphics::TriShape*  buffers;
-		ID3D11ShaderResourceView*  texture;
-		std::uint32_t              triangles;
-		std::uint32_t              vertices;
-		float                      alphaThreshold;
+		RE::NiTransform                  world;
+		const RE::BSGraphics::TriShape*  shape;  // only its copies in memory are used, never its buffers on the graphics card
+		std::string                      texturePath;
+		std::uint32_t                    triangles;
+		std::uint32_t                    vertices;
+		float                            alphaThreshold;
 	};
 
 	struct View
@@ -85,8 +88,12 @@ float4 PS(Vertex input) : SV_Target
 		float        depth;
 	};
 
+	// The pictures are drawn on a device of their own. The game's belongs to the render thread, and ENB and ReShade
+	// put a wrapper in its place that does not take everything a plugin may do.
 	struct Pipeline
 	{
+		ComPtr<ID3D11Device>           device;
+		ComPtr<ID3D11DeviceContext>    context;
 		ComPtr<ID3DBlob>               vertexCode;
 		ComPtr<ID3D11VertexShader>     vertexShader;
 		ComPtr<ID3D11PixelShader>      pixelShader;
@@ -122,9 +129,35 @@ float4 PS(Vertex input) : SV_Target
 		return code;
 	}
 
-	std::optional<Pipeline> CreatePipeline(ID3D11Device* a_device)
+	// Takes Direct3D from the system folder: a d3d11.dll next to the game is ENB.
+	bool CreateDevice(Pipeline& a_made)
 	{
-		Pipeline   made;
+		std::array<wchar_t, MAX_PATH> folder{};
+		const auto                    length = GetSystemDirectoryW(folder.data(), static_cast<UINT>(folder.size()));
+		const auto                    library = length ? LoadLibraryW((std::wstring(folder.data(), length) + L"\\d3d11.dll").c_str()) : nullptr;
+		const auto                    create = library ? reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(GetProcAddress(library, "D3D11CreateDevice")) : nullptr;
+		if (!create) {
+			SKSE::log::error("item picture: the system has no Direct3D 11");
+			return false;
+		}
+
+		constexpr auto kLevel = D3D_FEATURE_LEVEL_11_0;
+		for (const auto driver : { D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP }) {
+			const auto result = create(nullptr, driver, nullptr, 0, &kLevel, 1, D3D11_SDK_VERSION, &a_made.device, nullptr, &a_made.context);
+			if (Succeeded(result, driver == D3D_DRIVER_TYPE_HARDWARE ? "device"sv : "software device"sv)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	std::optional<Pipeline> CreatePipeline()
+	{
+		Pipeline made;
+		if (!CreateDevice(made)) {
+			return std::nullopt;
+		}
+		auto* const device = made.device.Get();
 		const auto pixelCode = Compile("PS", "ps_5_0");
 		made.vertexCode = Compile("VS", "vs_5_0");
 		if (!made.vertexCode || !pixelCode) {
@@ -149,16 +182,42 @@ float4 PS(Vertex input) : SV_Target
 		ComPtr<ID3D11Texture2D> depthTexture;
 
 		const bool done =
-			Succeeded(a_device->CreateVertexShader(made.vertexCode->GetBufferPointer(), made.vertexCode->GetBufferSize(), nullptr, &made.vertexShader), "vertex shader") &&
-			Succeeded(a_device->CreatePixelShader(pixelCode->GetBufferPointer(), pixelCode->GetBufferSize(), nullptr, &made.pixelShader), "pixel shader") &&
-			Succeeded(a_device->CreateSamplerState(&sampler, &made.sampler), "sampler") &&
-			Succeeded(a_device->CreateRasterizerState(&rasterizer, &made.rasterizer), "rasterizer") &&
-			Succeeded(a_device->CreateTexture2D(&color, nullptr, &made.color), "color texture") &&
-			Succeeded(a_device->CreateRenderTargetView(made.color.Get(), nullptr, &made.colorView), "color view") &&
-			Succeeded(a_device->CreateTexture2D(&depth, nullptr, &depthTexture), "depth texture") &&
-			Succeeded(a_device->CreateDepthStencilView(depthTexture.Get(), nullptr, &made.depthView), "depth view") &&
-			Succeeded(a_device->CreateTexture2D(&readback, nullptr, &made.readback), "readback texture");
+			Succeeded(device->CreateVertexShader(made.vertexCode->GetBufferPointer(), made.vertexCode->GetBufferSize(), nullptr, &made.vertexShader), "vertex shader") &&
+			Succeeded(device->CreatePixelShader(pixelCode->GetBufferPointer(), pixelCode->GetBufferSize(), nullptr, &made.pixelShader), "pixel shader") &&
+			Succeeded(device->CreateSamplerState(&sampler, &made.sampler), "sampler") &&
+			Succeeded(device->CreateRasterizerState(&rasterizer, &made.rasterizer), "rasterizer") &&
+			Succeeded(device->CreateTexture2D(&color, nullptr, &made.color), "color texture") &&
+			Succeeded(device->CreateRenderTargetView(made.color.Get(), nullptr, &made.colorView), "color view") &&
+			Succeeded(device->CreateTexture2D(&depth, nullptr, &depthTexture), "depth texture") &&
+			Succeeded(device->CreateDepthStencilView(depthTexture.Get(), nullptr, &made.depthView), "depth view") &&
+			Succeeded(device->CreateTexture2D(&readback, nullptr, &made.readback), "readback texture");
 		return done ? std::optional(std::move(made)) : std::nullopt;
+	}
+
+	const std::optional<Pipeline>& GetPipeline()
+	{
+		static const auto pipeline = CreatePipeline();
+		return pipeline;
+	}
+
+	// Models name their textures from the Data folder, from its textures folder, or from the folder of whoever made them.
+	std::string TexturePathOf(RE::BSLightingShaderMaterialBase& a_material)
+	{
+		constexpr auto kFolder = "textures\\"sv;
+
+		const char* path = a_material.textureSet ? a_material.textureSet->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse) : nullptr;
+		if ((!path || !*path) && a_material.diffuseTexture) {
+			path = a_material.diffuseTexture->name.c_str();
+		}
+		if (!path || !*path) {
+			return {};
+		}
+
+		std::string out(path);
+		std::ranges::replace(out, '/', '\\');
+		std::ranges::transform(out, out.begin(), [](unsigned char a_char) { return static_cast<char>(std::tolower(a_char)); });
+		const auto folder = out.find(kFolder);
+		return folder == std::string::npos ? std::string(kFolder) + out : out.substr(folder);
 	}
 
 	// The model is only a template in the game's cache, so its world transforms are worked out here.
@@ -185,11 +244,11 @@ float4 PS(Vertex input) : SV_Target
 		auto&      geometry = shape->GetGeometryRuntimeData();
 		const auto skip = [&](std::string_view a_reason) { SKSE::log::info("item picture: skipped \"{}\", {}", a_object->name.c_str(), a_reason); };
 
-		auto* buffers = geometry.rendererData;
-		if (!buffers || !buffers->vertexBuffer || !buffers->indexBuffer) {
-			return skip("no buffers"sv);
+		const auto* const data = geometry.rendererData;
+		if (!data || !data->rawVertexData || !data->rawIndexData) {
+			return skip("no mesh in memory"sv);
 		}
-		if (!buffers->vertexDesc.HasFlag(Vertex::VF_UV) || !buffers->vertexDesc.HasFlag(Vertex::VF_NORMAL)) {
+		if (!data->vertexDesc.HasFlag(Vertex::VF_UV) || !data->vertexDesc.HasFlag(Vertex::VF_NORMAL)) {
 			return skip("no texture coordinates or normals"sv);
 		}
 		auto* lighting = shape->lightingShaderProp_cast();
@@ -197,9 +256,9 @@ float4 PS(Vertex input) : SV_Target
 		if (!material) {
 			return skip("no lighting material"sv);
 		}
-		auto* texture = material->diffuseTexture ? material->diffuseTexture->rendererTexture : nullptr;
-		if (!texture || !texture->resourceView) {
-			return skip("texture is not loaded"sv);
+		auto texturePath = TexturePathOf(*material);
+		if (texturePath.empty()) {
+			return skip("no texture"sv);
 		}
 
 		const auto* alpha = geometry.alphaProperty.get();
@@ -211,15 +270,15 @@ float4 PS(Vertex input) : SV_Target
 		}
 
 		const auto& counts = shape->GetTrishapeRuntimeData();
-		a_meshes.push_back({ world, buffers, REX::W32::AsReal(texture->resourceView), counts.triangleCount, counts.vertexCount, threshold });
+		a_meshes.push_back({ world, data, std::move(texturePath), counts.triangleCount, counts.vertexCount, threshold });
 	}
 
 	template <class F>
 	void ForEachPoint(const std::vector<Mesh>& a_meshes, F a_visit)
 	{
 		for (const auto& mesh : a_meshes) {
-			const auto* data = mesh.buffers->rawVertexData;
-			const auto  stride = Stride(mesh.buffers->vertexDesc);
+			const auto* data = mesh.shape->rawVertexData;
+			const auto  stride = Stride(mesh.shape->vertexDesc);
 			for (std::uint32_t i = 0; data && i < mesh.vertices; ++i) {
 				RE::NiPoint3 point;
 				std::memcpy(&point, data + i * stride, sizeof(point));
@@ -296,64 +355,53 @@ float4 PS(Vertex input) : SV_Target
 		};
 	}
 
-	void DrawMesh(ID3D11Device* a_device, ID3D11DeviceContext* a_context, const Pipeline& a_pipeline, const Mesh& a_mesh, const View& a_view)
+	ComPtr<ID3D11Buffer> CreateBuffer(const Pipeline& a_pipeline, const void* a_data, std::uint32_t a_size, D3D11_BIND_FLAG a_use)
+	{
+		const CD3D11_BUFFER_DESC     description(a_size, a_use, D3D11_USAGE_IMMUTABLE);
+		const D3D11_SUBRESOURCE_DATA data{ a_data, 0, 0 };
+		ComPtr<ID3D11Buffer>         buffer;
+		Succeeded(a_pipeline.device->CreateBuffer(&description, &data, &buffer), "buffer");
+		return buffer;
+	}
+
+	bool DrawMesh(const Pipeline& a_pipeline, const Mesh& a_mesh, const View& a_view)
 	{
 		using Vertex = RE::BSGraphics::Vertex;
 
-		const auto                     desc = a_mesh.buffers->vertexDesc;
+		std::string reason;
+		const auto  texture = DdsTexture::Create(a_pipeline.device.Get(), GameFile::Read(a_mesh.texturePath), reason);
+		if (!texture) {
+			SKSE::log::error("item picture: texture {}: {}", a_mesh.texturePath, reason);
+			return false;
+		}
+
+		const auto                     desc = a_mesh.shape->vertexDesc;
+		const UINT                     stride = Stride(desc);
+		const UINT                     offset = 0;
 		const D3D11_INPUT_ELEMENT_DESC elements[]{
 			{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
 			{ "TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, desc.GetAttributeOffset(Vertex::VA_TEXCOORD0), D3D11_INPUT_PER_VERTEX_DATA, 0 },
 			{ "NORMAL", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, desc.GetAttributeOffset(Vertex::VA_NORMAL), D3D11_INPUT_PER_VERTEX_DATA, 0 },
 		};
-		const auto                   constants = Constants(a_mesh, a_view);
-		const CD3D11_BUFFER_DESC     bufferDesc(sizeof(constants), D3D11_BIND_CONSTANT_BUFFER, D3D11_USAGE_IMMUTABLE);
-		const D3D11_SUBRESOURCE_DATA bufferData{ &constants, 0, 0 };
-		ComPtr<ID3D11InputLayout>    layout;
-		ComPtr<ID3D11Buffer>         buffer;
-		if (!Succeeded(a_device->CreateInputLayout(elements, static_cast<UINT>(std::size(elements)), a_pipeline.vertexCode->GetBufferPointer(), a_pipeline.vertexCode->GetBufferSize(), &layout), "input layout") ||
-			!Succeeded(a_device->CreateBuffer(&bufferDesc, &bufferData, &buffer), "constant buffer")) {
-			return;
+		ComPtr<ID3D11InputLayout> layout;
+		const auto                constants = Constants(a_mesh, a_view);
+		const auto                constantBuffer = CreateBuffer(a_pipeline, &constants, sizeof(constants), D3D11_BIND_CONSTANT_BUFFER);
+		const auto                vertices = CreateBuffer(a_pipeline, a_mesh.shape->rawVertexData, a_mesh.vertices * stride, D3D11_BIND_VERTEX_BUFFER);
+		const auto                indices = CreateBuffer(a_pipeline, a_mesh.shape->rawIndexData, a_mesh.triangles * 3 * sizeof(std::uint16_t), D3D11_BIND_INDEX_BUFFER);
+		if (!constantBuffer || !vertices || !indices ||
+			!Succeeded(a_pipeline.device->CreateInputLayout(elements, static_cast<UINT>(std::size(elements)), a_pipeline.vertexCode->GetBufferPointer(), a_pipeline.vertexCode->GetBufferSize(), &layout), "input layout")) {
+			return false;
 		}
 
-		auto* const vertices = REX::W32::AsReal(a_mesh.buffers->vertexBuffer);
-		const UINT  stride = Stride(desc);
-		const UINT  offset = 0;
-		a_context->IASetInputLayout(layout.Get());
-		a_context->IASetVertexBuffers(0, 1, &vertices, &stride, &offset);
-		a_context->IASetIndexBuffer(REX::W32::AsReal(a_mesh.buffers->indexBuffer), DXGI_FORMAT_R16_UINT, 0);
-		a_context->VSSetConstantBuffers(0, 1, buffer.GetAddressOf());
-		a_context->PSSetConstantBuffers(0, 1, buffer.GetAddressOf());
-		a_context->PSSetShaderResources(0, 1, &a_mesh.texture);
-		a_context->DrawIndexed(a_mesh.triangles * 3, 0, 0);
-	}
-
-	ComPtr<ID3D11CommandList> Record(ID3D11Device* a_device, const Pipeline& a_pipeline, const std::vector<Mesh>& a_meshes, const View& a_view)
-	{
-		ComPtr<ID3D11DeviceContext> context;
-		if (!Succeeded(a_device->CreateDeferredContext(0, &context), "deferred context")) {
-			return nullptr;
-		}
-
-		const float                  clear[4]{};
-		const CD3D11_VIEWPORT        viewport(0.0f, 0.0f, static_cast<float>(kDrawSize), static_cast<float>(kDrawSize));
-		ID3D11RenderTargetView* const target = a_pipeline.colorView.Get();
-		context->ClearRenderTargetView(target, clear);
-		context->ClearDepthStencilView(a_pipeline.depthView.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
-		context->OMSetRenderTargets(1, &target, a_pipeline.depthView.Get());
-		context->RSSetViewports(1, &viewport);
-		context->RSSetState(a_pipeline.rasterizer.Get());
-		context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-		context->VSSetShader(a_pipeline.vertexShader.Get(), nullptr, 0);
-		context->PSSetShader(a_pipeline.pixelShader.Get(), nullptr, 0);
-		context->PSSetSamplers(0, 1, a_pipeline.sampler.GetAddressOf());
-		for (const auto& mesh : a_meshes) {
-			DrawMesh(a_device, context.Get(), a_pipeline, mesh, a_view);
-		}
-
-		ComPtr<ID3D11CommandList> commands;
-		Succeeded(context->FinishCommandList(FALSE, &commands), "command list");
-		return commands;
+		auto* const context = a_pipeline.context.Get();
+		context->IASetInputLayout(layout.Get());
+		context->IASetVertexBuffers(0, 1, vertices.GetAddressOf(), &stride, &offset);
+		context->IASetIndexBuffer(indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+		context->VSSetConstantBuffers(0, 1, constantBuffer.GetAddressOf());
+		context->PSSetConstantBuffers(0, 1, constantBuffer.GetAddressOf());
+		context->PSSetShaderResources(0, 1, texture.GetAddressOf());
+		context->DrawIndexed(a_mesh.triangles * 3, 0, 0);
+		return true;
 	}
 
 	// Averages the large drawing down to the picture, weighing colors by their opacity.
@@ -382,37 +430,51 @@ float4 PS(Vertex input) : SV_Target
 		return pixels;
 	}
 
-	std::vector<std::uint8_t> Execute(ID3D11DeviceContext* a_context, const Pipeline& a_pipeline, ID3D11CommandList* a_commands)
+	// Returns nothing when no part of the model could be drawn.
+	std::vector<std::uint8_t> DrawMeshes(const Pipeline& a_pipeline, const std::vector<Mesh>& a_meshes, const View& a_view)
 	{
-		auto* const renderer = RE::BSGraphics::Renderer::GetSingleton();
-		renderer->Lock();  // the render thread uses the same context
-		a_context->ExecuteCommandList(a_commands, TRUE);
-		// Copied here and not in the command list: Map waits only for copies made on this context.
-		a_context->CopyResource(a_pipeline.readback.Get(), a_pipeline.color.Get());
+		const float                   clear[4]{};
+		const CD3D11_VIEWPORT         viewport(0.0f, 0.0f, static_cast<float>(kDrawSize), static_cast<float>(kDrawSize));
+		ID3D11RenderTargetView* const target = a_pipeline.colorView.Get();
+		auto* const                   context = a_pipeline.context.Get();
+		context->ClearRenderTargetView(target, clear);
+		context->ClearDepthStencilView(a_pipeline.depthView.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+		context->OMSetRenderTargets(1, &target, a_pipeline.depthView.Get());
+		context->RSSetViewports(1, &viewport);
+		context->RSSetState(a_pipeline.rasterizer.Get());
+		context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		context->VSSetShader(a_pipeline.vertexShader.Get(), nullptr, 0);
+		context->PSSetShader(a_pipeline.pixelShader.Get(), nullptr, 0);
+		context->PSSetSamplers(0, 1, a_pipeline.sampler.GetAddressOf());
 
+		const auto drawn = std::ranges::count_if(a_meshes, [&](const Mesh& a_mesh) { return DrawMesh(a_pipeline, a_mesh, a_view); });
 		std::vector<std::uint8_t> pixels;
 		D3D11_MAPPED_SUBRESOURCE  drawing;
-		if (Succeeded(a_context->Map(a_pipeline.readback.Get(), 0, D3D11_MAP_READ, 0, &drawing), "reading back")) {
+		context->CopyResource(a_pipeline.readback.Get(), a_pipeline.color.Get());
+		if (drawn > 0 && Succeeded(context->Map(a_pipeline.readback.Get(), 0, D3D11_MAP_READ, 0, &drawing), "reading back")) {
 			pixels = Shrink(drawing);
-			a_context->Unmap(a_pipeline.readback.Get(), 0);
+			context->Unmap(a_pipeline.readback.Get(), 0);
 		}
-		renderer->Unlock();
+		context->ClearState();  // lets go of the model's buffers and textures
 		return pixels;
 	}
 }
 
+void ItemPicture::Prepare()
+{
+	GetPipeline();
+}
+
 std::string ItemPicture::Draw(const RE::TESModel& a_model)
 {
-	auto&       data = RE::BSGraphics::Renderer::GetSingleton()->GetRuntimeData();
-	auto* const device = REX::W32::AsReal(data.forwarder);
-	auto* const context = REX::W32::AsReal(data.context);
+	SKSE::log::info("item picture: drawing {}", a_model.GetModel());
 
-	static const auto pipeline = CreatePipeline(device);
+	const auto& pipeline = GetPipeline();
 	if (!pipeline) {
 		return {};
 	}
 
-	RE::NiPointer<RE::NiNode>             root;
+	RE::NiPointer<RE::NiNode>               root;
 	const RE::BSModelDB::DBTraits::ArgsType args{};
 	if (const auto error = RE::BSModelDB::Demand(a_model.GetModel(), root, args); error != RE::BSResource::ErrorCode::kNone || !root) {
 		SKSE::log::error("item picture: could not load {}", a_model.GetModel());
@@ -427,15 +489,11 @@ std::string ItemPicture::Draw(const RE::TESModel& a_model)
 		return {};
 	}
 
-	const auto commands = Record(device, *pipeline, meshes, *view);
-	if (!commands) {
-		return {};
-	}
-	const auto pixels = Execute(context, *pipeline, commands.Get());
+	const auto pixels = DrawMeshes(*pipeline, meshes, *view);
 	if (pixels.empty()) {
+		SKSE::log::error("item picture: no part of {} could be drawn", a_model.GetModel());
 		return {};
 	}
-	const std::string_view bytes(reinterpret_cast<const char*>(pixels.data()), pixels.size());
-	SKSE::log::info("item picture: {} drawn, content {:016X}", a_model.GetModel(), std::hash<std::string_view>{}(bytes));
+	SKSE::log::info("item picture: done");
 	return Png::ToDataUrl(pixels, kSize, kSize);
 }

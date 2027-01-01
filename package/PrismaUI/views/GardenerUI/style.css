@@ -18,7 +18,7 @@ html { font-size: calc(100vh / 67.5); } /* 16px at 1080p: the menu scales with t
 body { height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; background: transparent; color: var(--text); font: 400 1.75rem 'Gardener', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; }
 
-.panel { position: relative; display: flex; flex-direction: column; width: min(100rem, 94vw); height: 57rem; padding: 1.6rem 3.4rem 1.2rem; background: var(--panel); border: calc(4 * var(--unit)) solid var(--line); box-shadow: 0 0 0 calc(2 * var(--unit)) #050504; transition: opacity 0.12s; }
+.panel { position: relative; display: flex; flex-direction: column; width: min(100rem, 94vw); height: 57rem; padding: 1.6rem 3.4rem 0; background: var(--panel); border: calc(4 * var(--unit)) solid var(--line); box-shadow: 0 0 0 calc(2 * var(--unit)) #050504; transition: opacity 0.12s; }
 .panel.closed { opacity: 0; }
 .corner { position: absolute; width: calc(74 * var(--unit)); height: calc(74 * var(--unit)); fill: none; stroke: var(--line); stroke-width: 4; }
 .corner .plate { fill: #050504; stroke: none; }
@@ -75,7 +75,7 @@ button { padding: 0; border: 0; background: none; color: inherit; font: inherit;
 
 .empty { flex: 1; align-self: center; color: var(--text-dim); text-align: center; }
 
-.hints { display: flex; align-items: center; justify-content: center; gap: 2.8rem; height: 3.9rem; margin-top: 1rem; border-top: 0.0625rem solid var(--line-dim); }
+.hints { display: flex; align-items: center; justify-content: center; gap: 2.8rem; height: 5.1rem; margin-top: 1rem; border-top: 0.0625rem solid var(--line-dim); }
 .hint { display: flex; align-items: center; gap: 0.9rem; font-size: 1.65rem; }
 .hint:hover { color: var(--text); }
 .hint.off { opacity: 0.35; }
