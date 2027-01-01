@@ -1,12 +1,12 @@
 {
   "categories": [
-    {"id": "vegetables", "name": "$GardenerUI_Vegetables", "icon": "carrot", "words": ["vegetable", "cabbage", "carrot", "gourd", "leek", "potato", "tomato", "onion", "garlic", "pumpkin", "radish", "beet"]},
+    {"id": "vegetables", "name": "$GardenerUI_Vegetables", "icon": "carrot", "words": ["vegetable", "cabbage", "carrot", "gourd", "leek", "potato", "tomato", "onion", "garlic", "pumpkin", "radish", "beet", "yam"]},
     {"id": "grains", "name": "$GardenerUI_Grains", "icon": "grain", "words": ["wheat", "barley", "oat", "rice", "grain", "corn"]},
-    {"id": "flowers", "name": "$GardenerUI_Flowers", "icon": "flower", "words": ["flower", "lavender", "lily", "rose", "tulip", "blossom", "petal"]},
-    {"id": "herbs", "name": "$GardenerUI_Herbs", "icon": "herb", "words": ["herb", "root", "grass", "leaf", "thistle", "lichen", "moss", "fern"]},
-    {"id": "mushrooms", "name": "$GardenerUI_Mushrooms", "icon": "mushroom", "words": ["mushroom", "fung", "toadstool"]},
+    {"id": "flowers", "name": "$GardenerUI_Flowers", "icon": "flower", "words": ["flower", "lavender", "lily", "rose", "tulip", "blossom", "petal", "orchid", "lotus", "poppy", "dahlia"]},
+    {"id": "herbs", "name": "$GardenerUI_Herbs", "icon": "herb", "words": ["herb", "root", "nirn", "grass", "leaf", "thistle", "lichen", "moss", "fern", "aloe", "agave", "creep", "scathecraw"]},
+    {"id": "mushrooms", "name": "$GardenerUI_Mushrooms", "icon": "mushroom", "words": ["mushroom", "fung", "toadstool", "morel", "truffle"]},
     {"id": "berries", "name": "$GardenerUI_Berries", "icon": "berry", "words": ["berry", "berries", "grape"]},
-    {"id": "trees", "name": "$GardenerUI_Trees", "icon": "tree", "words": ["tree", "sapling", "apple", "acorn"]},
+    {"id": "trees", "name": "$GardenerUI_Trees", "icon": "tree", "words": ["tree", "sapling", "apple", "acorn", "nut", "pine"]},
     {"id": "other", "name": "$GardenerUI_Other", "icon": "other"}
   ],
   "plants": {
@@ -41,6 +41,9 @@
     "Skyrim.esm|4DA25": "mushrooms",
     "Skyrim.esm|6AC4A": "berries",
     "Skyrim.esm|5076E": "berries",
-    "Skyrim.esm|1B3BD": "berries"
+    "Skyrim.esm|1B3BD": "berries",
+    "_ResourcePack.esl|D0": "herbs",
+    "ccbgssse040-advobgobs.esl|832": "mushrooms",
+    "cckrtsse001_altar.esl|F0F": "trees"
   }
 }

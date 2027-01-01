@@ -43,6 +43,27 @@ To put the plugin and its pages into a mod folder:
 cmake --install build --prefix "<mod folder>"
 ```
 
+## Plants and categories of other mods
+
+Plants: a mod adds its item to the form list `flPlanterPlantableItem` of `HearthFires.esm` and the plant to `flPlanterPlantedFlora`, as for the vanilla planters. The menu shows the item with a picture of its model; no patch is needed.
+
+Categories: a plant is placed by the words of its name, then of its model's file and folders, and goes to Other when none fits. To place it yourself, ship a file of your own, `SKSE/Plugins/GardenerUI/<your mod>.json`:
+
+```json
+{
+  "categories": [
+    { "id": "crystals", "name": "Crystals", "icon": "other", "words": ["crystal", "geode"] },
+    { "id": "herbs", "words": ["saltrice"] }
+  ],
+  "plants": { "YourMod.esp|800": "crystals" }
+}
+```
+
+- A new category needs an `id` and a `name`; the name may be a key of a translation file. One that exists is extended by its `id`.
+- Icons: `carrot`, `grain`, `flower`, `herb`, `mushroom`, `berry`, `tree`, `other`.
+- A plant is written as its plugin and its form ID without the load order part.
+- A mistake in a file is written to `GardenerUI.log`, and the rest of the files still count.
+
 ## Translating
 
 Copy `Interface/Translations/GardenerUI_ENGLISH.txt` to `GardenerUI_<LANGUAGE>.txt`, where `<LANGUAGE>` is the value of `sLanguage` in `Skyrim.ini`, and translate the text after the tab in each line. UTF-16 and UTF-8 both work, and a line that is left out stays English. Plant names come from the game.

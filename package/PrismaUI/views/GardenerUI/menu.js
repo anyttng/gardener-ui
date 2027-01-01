@@ -26,7 +26,7 @@ const lastHint = byId('last-hint');
 
 let texts = {};
 let categories = []; // { id, name, icon, words }
-const categoryOfPlant = new Map(); // 'File.esm|FormId' -> category id
+const categoryOfPlant = new Map(); // normalized 'file.esm|formid' -> category id
 let plants = []; // { id, name, count, key, model, category }
 let favorites = new Set(); // plant ids
 let recent = []; // plant ids, newest first
@@ -58,12 +58,24 @@ const wantPictures = (ids) => {
 
 // Categories
 
+const LONG_WORD = 5; // letters; a shorter one is looked for only where a word begins, so that "oat" is not found in "goat"
+
+// 'Skyrim.esm|077E1C' and 'skyrim.esm|77e1c' are the same plant.
+const normalizeKey = (key) => key.toLowerCase().replace(/\|0+(?=.)/, '|');
+
+const splitWords = (text) => text.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+
+const findCategoryByWords = (text) => {
+  const found = splitWords(text);
+  const isFound = (word) => found.some((part) => part.startsWith(word) || (word.length >= LONG_WORD && part.includes(word)));
+  return categories.find(({ words = [] }) => words.some(isFound))?.id;
+};
+
+// The name tells more than the model's file, and the file more than the folders it lies in.
 const categorize = ({ key, name, model }) => {
-  const named = categoryOfPlant.get(key);
-  if (named) return named;
-  const description = `${model} ${name}`.toLowerCase();
-  const matching = categories.find(({ words = [] }) => words.some((word) => description.includes(word)));
-  return matching?.id ?? OTHER;
+  const folders = model.split(/[\\/]/);
+  const file = folders.pop();
+  return categoryOfPlant.get(normalizeKey(key)) ?? findCategoryByWords(name) ?? findCategoryByWords(file) ?? findCategoryByWords(folders.join(' ')) ?? OTHER;
 };
 
 // The player's own lists stand above the divider.
@@ -349,20 +361,33 @@ window.setTexts = (json) => {
   for (const element of document.querySelectorAll('[data-text]')) element.textContent = textOf(element.dataset.text);
 };
 
-// Every file may add categories, or change one with the same id, and say where a plant belongs.
+const addCategory = ({ id, name, icon, words }) => {
+  const known = categories.find((category) => category.id === id);
+  if (!id || (!known && !name)) throw new Error('a category needs an id and a name');
+  if (words && !Array.isArray(words)) throw new Error(`the words of ${id} are not a list`);
+  const category = known ?? { id, words: [] };
+  if (name) category.name = name;
+  if (icon) category.icon = icon;
+  if (words) category.words = [...category.words, ...words.map((word) => word.toLowerCase())];
+  if (!known) categories.push(category);
+};
+
+// Every file may add categories, add words to one that exists, and say where a plant belongs.
+// A broken file is reported and the others still count.
 window.setCategories = (json) => {
-  for (const file of JSON.parse(json)) {
+  const placed = [];
+  for (const { name, content } of JSON.parse(json)) {
     try {
-      const { categories: added = [], plants: placed = {} } = JSON.parse(file.content);
-      for (const category of added) {
-        const known = categories.find(({ id }) => id === category.id);
-        if (known) Object.assign(known, category);
-        else categories.push(category);
-      }
-      for (const [key, category] of Object.entries(placed)) categoryOfPlant.set(key, category);
+      const file = JSON.parse(content);
+      (file.categories ?? []).forEach(addCategory);
+      for (const [key, category] of Object.entries(file.plants ?? {})) placed.push({ name, key, category });
     } catch (error) {
-      console.error(`${file.name}: ${error.message}`);
+      console.error(`${name}: ${error.message}`);
     }
+  }
+  for (const { name, key, category } of placed) {
+    if (categories.some(({ id }) => id === category)) categoryOfPlant.set(normalizeKey(key), category);
+    else console.error(`${name}: ${key} is placed in "${category}", which is not a category`);
   }
   const other = categories.findIndex(({ id }) => id === OTHER);
   if (other >= 0) categories.push(...categories.splice(other, 1));
