@@ -43,6 +43,10 @@ To put the plugin and its pages into a mod folder:
 cmake --install build --prefix "<mod folder>"
 ```
 
+## Translating
+
+Copy `Interface/Translations/GardenerUI_ENGLISH.txt` to `GardenerUI_<LANGUAGE>.txt`, where `<LANGUAGE>` is the value of `sLanguage` in `Skyrim.ini`, and translate the text after the tab in each line. UTF-16 and UTF-8 both work, and a line that is left out stays English. Plant names come from the game.
+
 ## License
 
 [GPL-3.0](LICENSE)

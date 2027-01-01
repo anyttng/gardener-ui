@@ -1,0 +1,4 @@
+$GardenerUI_Title	What to plant?
+$GardenerUI_NothingToPlant	You carry nothing that grows here.
+$GardenerUI_DigUp	Dig up
+$GardenerUI_Plant	Plant

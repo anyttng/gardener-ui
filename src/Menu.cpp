@@ -1,116 +1,111 @@
 #include "Menu.h"
 
 #include "ItemPicture.h"
+#include "Planter.h"
+#include "Text.h"
 
 #include "PrismaUI_API.h"
 
 namespace
 {
-	using Clock = std::chrono::steady_clock;
-
-	constexpr std::uint32_t kOpenKey = 0x41;  // F7
-	constexpr auto          kReopenDelay = 300ms;  // the press that closed the menu must not open it again
-
 	PRISMA_UI_API::IVPrismaUI2* prisma = nullptr;
 	PrismaView                  view = 0;
-	bool                        ready = false;
-	std::atomic<Clock::time_point> closedAt{};
-
-	template <class T>
-	const T* FindByName(std::string_view a_name)
-	{
-		for (const auto* form : RE::TESDataHandler::GetSingleton()->GetFormArray<T>()) {
-			if (form && form->GetFullName() == a_name) {
-				return form;
-			}
-		}
-		return nullptr;
-	}
-
-	// The page keeps every picture it got, so each one is drawn and sent once.
-	void ShowPicture(std::string_view a_name, const RE::TESModel* a_model)
-	{
-		static std::set<std::string, std::less<>> sent;
-		if (sent.contains(a_name)) {
-			return;
-		}
-		if (!a_model) {
-			SKSE::log::error("no item named {}", a_name);
-			return;
-		}
-		const auto start = Clock::now();
-		const auto picture = ItemPicture::Draw(*a_model);
-		if (picture.empty()) {
-			return;
-		}
-		sent.emplace(a_name);
-		const auto time = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-		SKSE::log::info("{} ({}): {:.1f} ms, {} KB", a_name, a_model->GetModel(), time, picture.size() / 1024);
-		prisma->InteropCall(view, "showPicture", std::format("{}|{}", a_name, picture).c_str());
-	}
-
-	void ShowTestPictures()
-	{
-		ShowPicture("Wheat"sv, FindByName<RE::IngredientItem>("Wheat"sv));
-		ShowPicture("Carrot"sv, FindByName<RE::AlchemyItem>("Carrot"sv));
-		ShowPicture("Blue Mountain Flower"sv, FindByName<RE::IngredientItem>("Blue Mountain Flower"sv));
-	}
-
-	void Open()
-	{
-		prisma->Show(view);
-		const bool focused = prisma->Focus(view, true);
-		SKSE::log::info("menu opened, focused: {}", focused);
-		SKSE::GetTaskInterface()->AddTask(ShowTestPictures);
-	}
+	std::atomic_bool            ready = false;
 
 	void Close()
 	{
 		prisma->Unfocus(view);
 		prisma->Hide(view);
-		closedAt = Clock::now();
-		SKSE::log::info("menu closed");
 	}
 
-	class OpenKeyListener : public RE::BSTEventSink<RE::InputEvent*>
+	std::string Quoted(std::string_view a_text)
 	{
-	public:
-		RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* a_events, RE::BSTEventSource<RE::InputEvent*>*) override
-		{
-			for (auto* event = a_events ? *a_events : nullptr; event; event = event->next) {
-				const auto* button = event->AsButtonEvent();
-				if (!button || event->GetDevice() != RE::INPUT_DEVICE::kKeyboard || button->GetIDCode() != kOpenKey || !button->IsDown()) {
-					continue;
-				}
-				// While the menu is open its page gets the keys and closes it.
-				if (ready && prisma->IsHidden(view) && !RE::UI::GetSingleton()->GameIsPaused() && Clock::now() - closedAt.load() > kReopenDelay) {
-					Open();
-				}
+		std::string out = "\"";
+		for (const char c : a_text) {
+			if (c == '"' || c == '\\') {
+				out += '\\';
 			}
-			return RE::BSEventNotifyControl::kContinue;
+			if (static_cast<unsigned char>(c) >= 0x20) {
+				out += c;
+			}
 		}
-	};
+		return out + '"';
+	}
 
-	OpenKeyListener openKeyListener;
+	std::string PlantsAsJson()
+	{
+		std::string out = "[";
+		for (const auto& [item, count] : Planter::GetPlants()) {
+			out += std::format(R"({}{{"id":{},"name":{},"count":{}}})", out.size() > 1 ? "," : "", item->GetFormID(), Quoted(item->GetName()), count);
+		}
+		return out + ']';
+	}
+
+	std::string TextsAsJson()
+	{
+		std::string out = "{";
+		for (const auto& [key, text] : Text::GetAll()) {
+			out += std::format("{}{}:{}", out.size() > 1 ? "," : "", Quoted(key), Quoted(text));
+		}
+		return out + '}';
+	}
+
+	void OnPageReady(PrismaView a_view)
+	{
+		prisma->InteropCall(a_view, "setTexts", TextsAsJson().c_str());
+		ready = true;
+	}
+
+	RE::FormID ReadId(const char* a_text)
+	{
+		RE::FormID id = 0;
+		std::from_chars(a_text, a_text + std::strlen(a_text), id);
+		return id;
+	}
+
+	void OnPlantChosen(const char* a_id)
+	{
+		Close();
+		SKSE::GetTaskInterface()->AddTask([id = ReadId(a_id)] { Planter::PlantItem(id); });
+	}
+
+	// The page asks for one picture at a time, so that drawing many does not freeze a frame.
+	void OnPictureWanted(const char* a_id)
+	{
+		SKSE::GetTaskInterface()->AddTask([id = ReadId(a_id)] {
+			const auto* model = skyrim_cast<RE::TESModel*>(RE::TESForm::LookupByID(id));
+			const auto  picture = model ? ItemPicture::Draw(*model) : std::string{};
+			prisma->InteropCall(view, "showPicture", std::format("{}|{}", id, picture).c_str());
+		});
+	}
 }
 
-void Menu::Init()
+bool Menu::Init()
 {
 	prisma = PRISMA_UI_API::RequestPluginAPI<PRISMA_UI_API::IVPrismaUI2>();
 	if (!prisma) {
-		SKSE::log::error("Prisma UI is missing or too old, the menu is off");
-		return;
+		SKSE::log::error("Prisma UI is missing or too old, planters keep the game's window");
+		return false;
 	}
 
-	view = prisma->CreateView("GardenerUI/index.html", [](PrismaView) {
-		ready = true;
-		SKSE::log::info("menu page is ready");
-	});
+	view = prisma->CreateView("GardenerUI/index.html", OnPageReady);
 	prisma->Hide(view);
 	prisma->RegisterConsoleCallback(view, [](PrismaView, PRISMA_UI_API::ConsoleMessageLevel, const char* a_message) {
 		SKSE::log::info("page: {}", a_message);
 	});
 	prisma->RegisterJSListener(view, "closeMenu", [](const char*) { Close(); });
+	prisma->RegisterJSListener(view, "choosePlant", OnPlantChosen);
+	prisma->RegisterJSListener(view, "wantPicture", OnPictureWanted);
+	return true;
+}
 
-	RE::BSInputDeviceManager::GetSingleton()->AddEventSink(&openKeyListener);
+void Menu::Open()
+{
+	if (!ready) {
+		SKSE::log::error("the menu page is not loaded yet");
+		return;
+	}
+	prisma->InteropCall(view, "showPlants", PlantsAsJson().c_str());
+	prisma->Show(view);
+	prisma->Focus(view, true);
 }

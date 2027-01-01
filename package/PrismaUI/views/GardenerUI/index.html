@@ -1,69 +1,86 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
 <meta charset="utf-8">
 <title>Gardener UI</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #e8e4da; font: 22px sans-serif; }
-  main { width: 640px; padding: 32px; background: rgba(0, 0, 0, 0.8); border: 2px solid #8f8a7c; }
-  h1 { margin: 0 0 20px; font-size: 30px; font-weight: normal; }
-  input, button { width: 100%; margin-bottom: 14px; padding: 12px; color: inherit; background: #1c1b18; border: 1px solid #8f8a7c; font: inherit; }
-  p { margin: 8px 0; }
-  #pictures { display: flex; gap: 14px; margin-bottom: 20px; text-align: center; font-size: 16px; }
-  #pictures div { flex: 1; }
-  #pictures img { width: 100%; display: block; }
+  * { box-sizing: border-box; user-select: none; }
+  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; color: #e8e4da; font: 20px sans-serif; }
+  main { width: 860px; padding: 28px; background: rgba(0, 0, 0, 0.8); border: 2px solid #8f8a7c; }
+  h1 { margin: 0 0 20px; font-size: 30px; font-weight: normal; text-align: center; }
+  #plants { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; max-height: 620px; overflow-y: auto; }
+  button { position: relative; height: 196px; padding: 10px; color: inherit; background: none; border: 1px solid #5d594f; font: inherit; }
+  button:hover { border-color: #e8e4da; background: rgba(255, 255, 255, 0.06); }
+  img { display: block; width: 136px; height: 136px; margin: 0 auto 6px; }
+  .count { position: absolute; top: 8px; right: 12px; }
+  #empty { text-align: center; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Gardener UI test window</h1>
-  <div id="pictures"></div>
-  <input id="text" placeholder="Type here">
-  <button id="count">Clicked 0 times</button>
-  <button id="close">Close</button>
-  <p>Last key: <span id="key">none</span></p>
-  <p>Last gamepad button: <span id="pad">none</span></p>
+  <h1 data-text="$GardenerUI_Title"></h1>
+  <div id="plants"></div>
+  <p id="empty" data-text="$GardenerUI_NothingToPlant" hidden></p>
 </main>
 <script>
-  const byId = (id) => document.getElementById(id);
+  const ESC = 27; // Prisma UI names few keys in event.key, keyCode is right for all.
+  const TAB = 9;
 
-  const pictures = new Map();
-  window.showPicture = (argument) => {
-    const split = argument.indexOf('|');
-    const name = argument.slice(0, split);
-    const image = new Image();
-    image.onload = () => console.log(`picture ${name} ${image.naturalWidth}x${image.naturalHeight}`);
-    image.onerror = () => console.log(`picture ${name} failed`);
-    image.src = argument.slice(split + 1);
-    const tile = document.createElement('div');
-    tile.append(image, name);
-    pictures.set(name, tile);
-    byId('pictures').replaceChildren(...pictures.values());
+  const plantList = document.getElementById('plants');
+  const emptyNote = document.getElementById('empty');
+  const pictures = new Map(); // plant id -> data URL, '' for a plant that could not be drawn
+  let wanted = [];
+
+  const wantNextPicture = () => {
+    const id = wanted.shift();
+    if (id !== undefined) window.wantPicture(String(id));
   };
 
-  let clicks = 0;
+  const imageOf = (id) => plantList.querySelector(`[data-id="${id}"] img`);
 
-  byId('count').addEventListener('click', () => {
-    clicks += 1;
-    byId('count').textContent = `Clicked ${clicks} times`;
-    console.log(`click ${clicks}`);
-  });
-  byId('close').addEventListener('click', () => window.closeMenu(''));
-  byId('text').addEventListener('input', (event) => console.log(`text: ${event.target.value}`));
+  const createTile = ({ id, name, count }) => {
+    const tile = document.createElement('button');
+    const image = new Image();
+    const amount = document.createElement('span');
+    amount.className = 'count';
+    amount.textContent = count;
+    if (pictures.get(id)) image.src = pictures.get(id);
+    tile.dataset.id = id;
+    tile.append(image, amount, name);
+    tile.addEventListener('click', () => window.choosePlant(String(id)));
+    return tile;
+  };
 
-  // Prisma UI fills in keyCode reliably, event.key not for every key.
-  const closeKeys = [27, 118]; // Esc, F7
+  window.setTexts = (json) => {
+    const texts = JSON.parse(json);
+    for (const element of document.querySelectorAll('[data-text]')) {
+      element.textContent = texts[element.dataset.text] ?? element.dataset.text;
+    }
+  };
+
+  window.showPlants = (json) => {
+    const plants = JSON.parse(json);
+    plantList.replaceChildren(...plants.map(createTile));
+    plantList.scrollTop = 0;
+    emptyNote.hidden = plants.length > 0;
+    wanted = plants.map(({ id }) => id).filter((id) => !pictures.has(id));
+    wantNextPicture();
+  };
+
+  window.showPicture = (argument) => {
+    const split = argument.indexOf('|');
+    const id = Number(argument.slice(0, split));
+    const url = argument.slice(split + 1);
+    pictures.set(id, url);
+    const image = imageOf(id);
+    if (image && url) image.src = url;
+    requestAnimationFrame(wantNextPicture);
+  };
+
   window.addEventListener('keydown', (event) => {
-    byId('key').textContent = `${event.key} (${event.keyCode})`;
-    console.log(`key "${event.key}" code ${event.keyCode}`);
-    if (closeKeys.includes(event.keyCode)) window.closeMenu('');
-  });
-  window.prismaUi?.controls.addEventListener('gamepadbuttondown', (event) => {
-    const { w3cButtonIndex, action } = event.detail;
-    byId('pad').textContent = `${w3cButtonIndex} ${action}`;
-    console.log(`gamepad ${w3cButtonIndex} ${action}`);
-    if (action === 'cancel') window.closeMenu('');
+    if (event.keyCode !== ESC && event.keyCode !== TAB) return;
+    event.preventDefault();
+    window.closeMenu('');
   });
 </script>
 </body>

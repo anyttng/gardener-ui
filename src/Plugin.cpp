@@ -1,11 +1,29 @@
 #include "Menu.h"
+#include "Planter.h"
+#include "Text.h"
 
 namespace
 {
 	void OnMessage(SKSE::MessagingInterface::Message* a_message)
 	{
-		if (a_message->type == SKSE::MessagingInterface::kDataLoaded) {
-			Menu::Init();
+		static bool menuWorks = false;
+
+		switch (a_message->type) {
+		case SKSE::MessagingInterface::kDataLoaded:
+			Text::Load();
+			menuWorks = Menu::Init();
+			if (menuWorks) {
+				Planter::ChangePrompt();
+			}
+			break;
+		case SKSE::MessagingInterface::kNewGame:
+		case SKSE::MessagingInterface::kPostLoadGame:
+			if (menuWorks) {
+				Planter::TakeOverWindows(Menu::Open);
+			}
+			break;
+		default:
+			break;
 		}
 	}
 }
